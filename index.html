@@ -18,7 +18,7 @@
 <div id="ui">
   <header id="title" class="card"><b>Villa Savoye</b><span id="room"></span></header>
   <aside id="map" class="card" aria-label="Floor plan. Tap a place to go there.">
-    <canvas id="plan"></canvas>
+    <div id="paper"><canvas id="plan"></canvas><canvas id="me" aria-hidden="true"></canvas></div>
     <button id="grow" aria-label="Enlarge plan" aria-pressed="false"><svg viewBox="0 0 20 20"><path d="M11 3h6v6M17 3l-6 6M9 17H3v-6M3 17l6-6"/></svg></button>
     <div id="floors" class="row" role="group" aria-label="Floor shown"><button data-floor="GF">Ground</button><button data-floor="1F">First</button><button data-floor="RF">Roof</button></div>
   </aside>

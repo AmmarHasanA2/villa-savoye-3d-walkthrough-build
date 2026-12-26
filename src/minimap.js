@@ -2,8 +2,8 @@
 const INK = '#23262a', GLASS = '#5f8791', FAINT = '#a7a49b', MARK = '#a5402b', LEVELS = ['GF', '1F', 'RF'];
 
 export class Minimap {
-  constructor(canvas, plan, model, onTap) {
-    this.c = canvas; this.g = canvas.getContext('2d'); this.plan = plan; this.level = 'GF'; this.follow = true; this.view = null; this.goal = null; this.layers = {};
+  constructor(canvas, mark, plan, model, onTap) {
+    this.mark = mark; this.old = ''; this.c = canvas; this.g = canvas.getContext('2d'); this.plan = plan; this.level = 'GF'; this.follow = true; this.view = null; this.goal = null; this.layers = {};
     for (const l of LEVELS) this.layers[l] = this.build(model.lines[l], l);
     canvas.addEventListener('click', (e) => { const r = canvas.getBoundingClientRect(), v = this.view; if (!v) return; onTap(v.x + ((e.clientX - r.left) / r.width) * v.w, v.y + v.h - ((e.clientY - r.top) / r.height) * v.h, this.level); });
   }
@@ -21,17 +21,23 @@ export class Minimap {
     let arc = null; if (L.arc) { arc = P(); L.arc.pts.forEach(([x, y], i) => (i ? arc.lineTo(x, y) : arc.moveTo(x, y))); }
     return { walls, glass, cols, thin, dash, arc, t: L.arc?.t };
   }
-  resize() { const r = this.c.getBoundingClientRect(), d = Math.min(3, devicePixelRatio || 1); if (!r.width) return; this.c.width = Math.round(r.width * d); this.c.height = Math.round(r.height * d); this.d = d; this.view = null; }
+  resize() { const r = this.c.getBoundingClientRect(), d = Math.min(3, devicePixelRatio || 1); if (!r.width) return; this.c.width = Math.round(r.width * d); this.c.height = Math.round(r.height * d); this.d = d; this.view = null; this.old = this.cone = ''; }
   // me: { x, y, yaw, fov, level } in blueprint axes, or null when nobody is standing in the building
   draw(me, dt = 1) {
     const { c, g, plan: { fp } } = this; if (!c.width) return false; if (this.follow && me) this.level = me.level;
     // the frame holds the house, and opens up when the visitor stands outside it
     let x0 = fp.x0 - 1.4, x1 = fp.x1 + 1.4, y0 = fp.y0 - 1.4, y1 = fp.y1 + 1.4; if (me && me.level === 'GF' && this.level === 'GF') { x0 = Math.min(x0, me.x - 2); x1 = Math.max(x1, me.x + 2); y0 = Math.min(y0, me.y - 2); y1 = Math.max(y1, me.y + 2); }
     const asp = c.width / c.height; let w = x1 - x0, h = y1 - y0; if (w / h < asp) w = h * asp; else h = w / asp; const want = { x: (x0 + x1 - w) / 2, y: (y0 + y1 - h) / 2, w, h }, v = (this.view ??= { ...want }), e = 1 - Math.exp(-dt * 6); let busy = false; for (const k of ['x', 'y', 'w', 'h']) { if (Math.abs(want[k] - v[k]) > 0.01) busy = true; v[k] += (want[k] - v[k]) * e; }
+    if (me) this.point(me, c.width / v.w, v); this.mark.hidden = !me; const goal = this.goal && this.goal.level === this.level ? this.goal : null, now = `${this.level}|${v.x.toFixed(3)}|${v.y.toFixed(3)}|${v.w.toFixed(3)}|${goal?.x}|${goal?.y}`; if (now === this.old) return busy; this.old = now;
     const s = c.width / v.w, L = this.layers[this.level], px = this.d / s; g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, c.width, c.height); g.setTransform(s, 0, 0, -s, -v.x * s, c.height + v.y * s); g.lineJoin = 'round';
     g.strokeStyle = FAINT; g.lineWidth = 0.8 * px; g.setLineDash([4 * px, 2.5 * px]); g.stroke(L.dash); g.setLineDash([]); g.stroke(L.thin); g.strokeStyle = GLASS; g.lineWidth = 1.2 * px; g.stroke(L.glass); g.fillStyle = INK; g.fill(L.walls); g.fill(L.cols); if (L.arc) { g.strokeStyle = INK; g.lineWidth = Math.max(L.t, 1.4 * px); g.stroke(L.arc); }
-    if (this.goal && this.goal.level === this.level) { g.strokeStyle = MARK; g.lineWidth = 1.4 * px; g.beginPath(); g.arc(this.goal.x, this.goal.y, 4.5 * px, 0, 7); g.stroke(); }
-    if (me) { const here = me.level === this.level, a = me.yaw + Math.PI / 2, f = me.fov / 2, R = Math.max(5, 26 * px); g.globalAlpha = here ? 1 : 0.35; const q = g.createRadialGradient(me.x, me.y, 0, me.x, me.y, R); q.addColorStop(0, 'rgba(165,64,43,.42)'); q.addColorStop(1, 'rgba(165,64,43,0)'); g.fillStyle = q; g.beginPath(); g.moveTo(me.x, me.y); g.arc(me.x, me.y, R, a - f, a + f); g.closePath(); g.fill(); g.fillStyle = MARK; g.beginPath(); g.arc(me.x, me.y, 3.4 * px, 0, 7); g.fill(); g.strokeStyle = '#f6f3ec'; g.lineWidth = 1.1 * px; g.stroke(); g.globalAlpha = 1; }
+    if (goal) { g.strokeStyle = MARK; g.lineWidth = 1.4 * px; g.beginPath(); g.arc(goal.x, goal.y, 4.5 * px, 0, 7); g.stroke(); }
     return busy;
+  }
+  // the visitor: a dot with the angle of view, drawn once and then only moved and turned
+  point(me, s, v) {
+    const m = this.mark, d = this.d, R = Math.max(5 * s, 26 * d), n = Math.ceil(R + 4 * d), key = `${n}|${me.fov.toFixed(2)}`; if (key !== this.cone) { this.cone = key; m.width = m.height = 2 * n; m.style.width = m.style.height = `${(2 * n) / d}px`; m.style.margin = `${-n / d}px 0 0 ${-n / d}px`; const g = m.getContext('2d'), f = me.fov / 2; g.translate(n, n);
+      const q = g.createRadialGradient(0, 0, 0, 0, 0, R); q.addColorStop(0, 'rgba(165,64,43,.42)'); q.addColorStop(1, 'rgba(165,64,43,0)'); g.fillStyle = q; g.beginPath(); g.moveTo(0, 0); g.arc(0, 0, R, -Math.PI / 2 - f, -Math.PI / 2 + f); g.closePath(); g.fill(); g.fillStyle = MARK; g.beginPath(); g.arc(0, 0, 3.4 * d, 0, 7); g.fill(); g.strokeStyle = '#f6f3ec'; g.lineWidth = 1.1 * d; g.stroke(); }
+    m.style.opacity = me.level === this.level ? 1 : 0.35; m.style.transform = `translate(${(((me.x - v.x) * s) / d).toFixed(2)}px,${(((v.y + v.h - me.y) * s) / d).toFixed(2)}px) rotate(${(-me.yaw).toFixed(4)}rad)`;
   }
 }

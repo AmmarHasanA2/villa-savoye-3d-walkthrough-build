@@ -19,7 +19,7 @@ float fbm( vec2 p, ivec2 c, int o, int s ){ float v = 0., g = 1., w = 0.; for( i
 // broken stones: nearest of the angular chips scattered over a grid. x = 0 at the middle, 1 at the edge; y, z = its own numbers
 vec3 chip( vec2 p, int n, int s, float lo, float hi ){ vec2 u = p * float( n ); ivec2 i = ivec2( floor( u ) ); vec3 best = vec3( 9., 0., 0. ); for( int y = -1; y <= 1; y++ ) for( int x = -1; x <= 1; x++ ){ ivec2 c = i + ivec2( x, y ), w = ( c + n ) % n; vec2 o = vec2( hs( w, s ), hs( w, s + 1 ) ), d = u - vec2( c ) - o; float r = mix( lo, hi, pow( hs( w, s + 2 ), 1.8 ) ), t = hs( w, s + 3 ) * 6.283, m = 0.; for( int k = 0; k < 6; k++ ){ float a = t + float( k ) * 1.0472 + ( hs( w, s + 10 + k ) - .5 ) * .8; m = max( m, dot( d, vec2( cos( a ), sin( a ) ) ) / ( .7 + .3 * hs( w, s + 20 + k ) ) ); } m /= r; if( m < best.x ) best = vec3( m, hs( w, s + 4 ), hs( w, s + 5 ) ); } return best; }
 float joint( float x, float n ){ float f = fract( x * n ); return min( f, 1. - f ) / n; }
-void main(){ vec2 p = q * .5 + .5; vec3 c = vec3( .8 ); float r = .8, h = .5, o = 1.;
+void one( vec2 p, out vec3 c, out float r, out float h, out float o ){ c = vec3( .8 ); r = .8; h = .5; o = 1.;
   if( L == 0 ){ float b = fbm( p, ivec2( 3 ), 4, 11 ), s = mix( fbm( p, ivec2( 5, 34 ), 4, 12 ), fbm( p, ivec2( 34, 6 ), 4, 13 ), smoothstep( -.25, .25, b ) ), g = fbm( p, ivec2( 128 ), 3, 14 ); float pit = smoothstep( .62, .85, vn( p, ivec2( 190 ), 15 ) ); c = ( .905 + b * .013 + s * .009 + g * .008 - pit * .006 ) * vec3( 1., .992, .968 ); r = .86 + s * .05 - g * .03; h = .5 + s * .2 + g * .13 - pit * .07 + b * .1; o = 1. - pit * .03; }
   else if( L == 1 ){ float k = fbm( p, ivec2( 4 ), 4, 21 ), f = fbm( p, ivec2( 170 ), 2, 22 ); c = ( .80 + k * .02 + f * .025 ) * vec3( 1., .985, .95 ); r = .37 + f * .04; for( int j = 0; j < 3; j++ ){ vec3 v = j == 0 ? chip( p, 90, 40, .18, .45 ) : j == 1 ? chip( p, 44, 80, .22, .52 ) : chip( p, 21, 120, .1, .46 ); float t = v.y * 5.99; vec3 e = t < 1. ? vec3( .90, .89, .86 ) : t < 2. ? vec3( .70, .67, .61 ) : t < 3. ? vec3( .56, .54, .51 ) : t < 4. ? vec3( .83, .78, .69 ) : t < 5. ? vec3( .44, .43, .42 ) : vec3( .76, .74, .71 ); float w = smoothstep( 1., .86, v.x ) * step( .25, v.z ); c = mix( c, e + ( v.z - .6 ) * .07 + f * .02, w * .9 ); r = mix( r, .27 + v.z * .07, w ); } h = .5; }
   else if( L == 2 ){ float k = fbm( p, ivec2( 5 ), 5, 31 ), g = fbm( p, ivec2( 160 ), 2, 32 ), d = min( joint( p.x, 2. ), joint( p.y, 2. ) ) * 1200., m = smoothstep( 1.8, 4.6, d ), t = smoothstep( .66, .9, vn( p, ivec2( 210 ), 33 ) ), id = hs( ivec2( p * 2. ), 34 ); c = mix( .36, .665 + ( id - .5 ) * .04 + k * .04 + g * .028 - t * .06, m ) * vec3( 1., .985, .955 ); r = mix( .92, .7 + g * .05 + k * .05, m ); h = m * ( .8 + g * .03 - t * .08 + .06 * smoothstep( 4., 9., d ) ); o = mix( .55, 1., smoothstep( 0., 7., d ) ); }
@@ -30,14 +30,24 @@ void main(){ vec2 p = q * .5 + .5; vec3 c = vec3( .8 ); float r = .8, h = .5, o 
   else if( L == 7 ){ float n = fbm( p, ivec2( 90 ), 2, 81 ); c = ( .44 + n * .05 ) * vec3( 1., .965, .9 ); r = .95; h = .05; o = .55; for( int j = 0; j < 3; j++ ){ vec3 v = j == 0 ? chip( p, 78, 200, .42, .62 ) : j == 1 ? chip( p, 58, 240, .42, .62 ) : chip( p, 40, 280, .22, .56 ); float e = smoothstep( 1., .8, v.x ), t = float( j ) * .12 + .2 + v.y * .2 + ( 1. - v.x * v.x ) * .4; if( v.x < 1. && t > h ){ float l = .65 + ( v.z - .5 ) * .24 + n * .03; c = l * mix( .7, 1., e ) * vec3( 1., .975 - v.y * .015, .935 - v.y * .05 ); h = t; o = mix( .6, 1., e ); r = .86; } } }
   else if( L == 8 ){ float t = fbm( p, ivec2( 60 ), 3, 92 ), k = fbm( p, ivec2( 14 ), 3, 94 ), b = 0.; for( int j = 0; j < 4; j++ ){ float a = float( j ) * .8 + .3; ivec2 m = j == 0 ? ivec2( 300, 60 ) : j == 1 ? ivec2( 60, 300 ) : j == 2 ? ivec2( 240, 110 ) : ivec2( 110, 240 ); b = max( b, vn( p, m, 95 + j ) * ( .7 + .3 * vn( p, m / 5, 99 + j ) ) ); } float v = ( b - .45 ) * .24 + t * .05 + k * .02, y = smoothstep( .05, .6, k ) * .04; c = vec3( .415 + y, .445 + y * .4, .335 ) + v * vec3( .9, 1., .7 ); r = .92; h = .3 + b * .5 + t * .15; o = clamp( .7 + b * .5, 0., 1. ); }
   else if( L == 9 ){ float b = fbm( p, ivec2( 4, 256 ), 2, 101 ), s = fbm( p, ivec2( 4 ), 3, 102 ); c = vec3( .70 + b * .045 + s * .02 ); r = .34 + b * .09 + s * .04; h = .5 + b * .1; }
-  else if( L == 11 ){ vec2 w = p + vec2( fbm( p, ivec2( 6 ), 3, 111 ), fbm( p, ivec2( 6 ), 3, 112 ) ) * .004, u = w * 80.; ivec2 i = ivec2( floor( u ) ); vec2 f = fract( u ) - .5; bool over = ( ( i.x + i.y ) & 1 ) == 0; float t = over ? f.x : f.y, l = over ? f.y : f.x, a = hs( ivec2( over ? i.x : i.y, over ? 1 : 2 ), 113 ), b = hs( i, 114 ), d = sqrt( max( 0., 1. - 3.2 * t * t ) ) * ( 1. - 1.3 * l * l ), k = fbm( p, ivec2( 9 ), 3, 115 ), z = fbm( p, over ? ivec2( 420, 60 ) : ivec2( 60, 420 ), 2, 116 ); c = vec3( .845 + ( d - .72 ) * .22 + ( a - .5 ) * .07 + ( b - .5 ) * .05 + k * .03 + z * .04 ); r = .95; h = .15 + d * .75 + z * .06; o = clamp( .62 + d * .5, 0., 1. ); }
-  else if( L == 12 ){ vec3 v = chip( p, 60, 300, .75, 1.05 ), w = chip( p, 23, 340, .7, 1.1 ); float k = fbm( p, ivec2( 5 ), 4, 121 ), e = smoothstep( .72, 1., min( v.x, 1. ) ), m = smoothstep( .86, 1., min( w.x, 1. ) ); c = vec3( .845 + k * .05 - e * .07 - m * .05 + ( v.y - .5 ) * .03 ); r = .92 + k * .16 + e * .12; h = .7 - e * .4 - m * .3 + k * .1; o = 1. - e * .16; }
+  else if( L == 11 ){ vec2 w = p + vec2( fbm( p, ivec2( 6 ), 3, 111 ), fbm( p, ivec2( 6 ), 3, 112 ) ) * .004, u = w * 64.; ivec2 i = ivec2( floor( u ) ); vec2 f = fract( u ) - .5; i = ( i + 64 ) % 64; bool over = ( ( i.x + i.y ) & 1 ) == 0; float t = over ? f.x : f.y, l = over ? f.y : f.x, a = hs( ivec2( over ? i.x : i.y, over ? 1 : 2 ), 113 ), b = hs( i, 114 ), d = sqrt( max( 0., 1. - 3.2 * t * t ) ) * ( 1. - 1.3 * l * l ), k = fbm( p, ivec2( 9 ), 3, 115 ), z = fbm( p, over ? ivec2( 200, 48 ) : ivec2( 48, 200 ), 2, 116 ); c = vec3( .845 + ( d - .72 ) * .22 + ( a - .5 ) * .07 + ( b - .5 ) * .05 + k * .03 + z * .04 ); r = .95; h = .15 + d * .75 + z * .06; o = clamp( .62 + d * .5, 0., 1. ); }
+  else if( L == 12 ){ vec3 v = chip( p, 60, 300, .75, 1.05 ), w = chip( p, 23, 340, .7, 1.1 ); float k = fbm( p, ivec2( 5 ), 4, 121 ), e = smoothstep( .72, 1., min( v.x, 1. ) ), m = smoothstep( .86, 1., min( w.x, 1. ) ); c = vec3( .845 + k * .05 - e * .07 - m * .05 + ( v.y - .5 ) * .03 ); r = .45 + k * .08 + e * .06; h = .7 - e * .4 - m * .3 + k * .1; o = 1. - e * .16; }
   else if( L == 13 ){ float w = fbm( p, ivec2( 2, 7 ), 4, 131 ), f = fbm( p, ivec2( 6, 260 ), 3, 132 ), s = smoothstep( .35, .9, vn( p, ivec2( 34, 420 ), 133 ) ), n = p.y * 6. + w * 1.7, g = abs( fract( n ) - .5 ) * 2.; g = smoothstep( 0., 1., g ); float g2 = abs( fract( n * 3. + w ) - .5 ) * 2.; c = ( .80 + ( g - .5 ) * .13 + ( g2 - .5 ) * .05 + f * .05 - s * .1 ) * mix( vec3( .97, .95, .92 ), vec3( 1.01, 1., .99 ), g ); r = .95 + f * .1 + s * .3; h = .6 + f * .15 - s * .4; }
   else if( L == 14 ){ float y = p.y * 12., b = floor( y ), x = p.x * 4. + .5 * mod( b, 2. ); ivec2 id = ivec2( int( mod( floor( x ), 4. ) ), int( b ) ); vec2 f = vec2( fract( x ), fract( y ) ), q = abs( f - .5 ) * vec2( .23, .075 ); float k = fbm( p, ivec2( 30 ), 4, 141 ), j = fbm( p, ivec2( 90 ), 3, 142 ), e = min( .115 - q.x, .0375 - q.y ) - .0045 + k * .0016, m = smoothstep( -.0008, .0014, e ), a = hs( id, 143 ), z = hs( id, 144 ), pit = smoothstep( .5, .8, vn( p, ivec2( 170 ), 145 ) ); vec3 br = mix( vec3( .57, .365, .285 ), vec3( .755, .535, .425 ), a ) * ( .96 + z * .1 + k * .09 + j * .05 - pit * .1 ); c = mix( vec3( .73, .70, .645 ) * ( 1. + j * .07 ), br, m ); r = .93; h = mix( .28 + j * .08, .8 + ( z - .5 ) * .16 + k * .1 - pit * .15, m ); o = mix( .72, 1., smoothstep( -.001, .006, e ) ); }
-  else c = vec3( 1. ), r = 1.;
-  h = clamp( h, 0., 1. ) * 65535.; A = vec4( pow( clamp( c, 0., 1. ), vec3( 2.2 ) ), 1. ); B = vec4( floor( h / 256. ) / 255., mod( floor( h ), 256. ) / 255., r, o ); }`;
+  else c = vec3( 1. ), r = 1.; }
+// four looks per dot (two for the three patterns of broken stones, which are the slow ones), spread over it: what is finer than a dot is averaged instead of being hit by chance
+void main(){ vec3 c = vec3( 0. ), a; float r = 0., h = 0., o = 0., x, y, z; int n = L == 1 || L == 7 || L == 12 ? 2 : 4; float w = 1. / float( n ); for( int i = 0; i < n; i++ ){ int k = n == 2 ? i + 1 : i;  one( q * .5 + .5 + ( vec2( k == 0 ? -1 : k == 1 ? 3 : k == 2 ? -3 : 1, k == 0 ? -3 : k == 1 ? -1 : k == 2 ? 1 : 3 ) ) / ( 8. * N ), a, x, y, z ); c += pow( clamp( a, 0., 1. ), vec3( 2.2 ) ) * w; r += x * w; h += clamp( y, 0., 1. ) * w; o += z * w; }
+  h *= 65535.; A = vec4( c, 1. ); B = vec4( floor( h / 256. ) / 255., mod( floor( h ), 256. ) / 255., r, o ); }`;
 export const RELIEF = HEAD + `uniform sampler2D T; uniform vec2 K; in vec2 q; out vec4 O; float h( ivec2 p ){ ivec2 n = textureSize( T, 0 ); vec2 v = texelFetch( T, ( p + n ) % n, 0 ).rg * 255.; return ( v.x * 256. + v.y ) / 65535.; }
 void main(){ ivec2 p = ivec2( gl_FragCoord.xy ); float a = h( p + ivec2( -1, 0 ) ), b = h( p + ivec2( 1, 0 ) ), c = h( p + ivec2( 0, -1 ) ), d = h( p + ivec2( 0, 1 ) ); vec3 n = normalize( vec3( ( a - b ) * K.x, ( c - d ) * K.y, 1. ) ); O = vec4( n.xy * .5 + .5, texelFetch( T, p, 0 ).ba ); }`;
+
+// The smaller copies used further off. Each is made from the one before with six weights along u and six along v that keep what still fits and
+// remove what no longer does; a plain mean of four would leave threads half visible and at a wrong spacing (moire). uRough: the relief that gets
+// lost on the way has made the surface point in many directions, so its gloss widens by just that much.
+export const SHRINK = HEAD + `uniform highp sampler2DArray T; uniform int L, uFrom; uniform bool uRough; out vec4 O; float w( int i ){ return i == 0 || i == 5 ? -.0281 : i == 1 || i == 4 ? .1047 : .4234; }
+void main(){ ivec2 p = ivec2( gl_FragCoord.xy ) * 2 - 2, n = textureSize( T, uFrom ).xy; vec4 c = vec4( 0. ); vec2 m = vec2( 0. ); float g = 0., v = 0.;
+  for( int j = 0; j < 6; j++ ) for( int i = 0; i < 6; i++ ){ vec4 t = texelFetch( T, ivec3( ( p + ivec2( i, j ) + n ) % n, L ), uFrom ); float k = w( i ) * w( j ); c += t * k; k = max( k, 0. ) * ( 1. - t.z ) * ( 1. - t.z ); vec2 d = t.xy * 2. - 1.00392; g += k; m += k * d; v += k * dot( d, d ); } // counted by gloss: a matt joint between shiny tiles does not make the tiles dull
+  if( uRough && g > 0. ){ m /= g; c.z = sqrt( sqrt( c.z * c.z * c.z * c.z + max( 0., v / g - dot( m, m ) ) ) ); } O = clamp( c, 0., 1. ); }`;
 
 // ---- light, put together whenever the sun moves ------------------------------------------------------
 // X: at half size, one picture each for daylight that bounces about, for every lamp switch, three for its colour, twelve patterns of bounced
@@ -49,11 +59,13 @@ void main(){ vec2 p = q * .5 + .5; float g = fract( 52.9829189 * fract( dot( gl_
   vec3 c = ( 3.14159 * M * b * b * 1.15 + SU * s * s ) * w + l; O = vec4( sqrt( clamp( c * uK, 0., 1. ) ) + g / 1023., 1. ); }`;
 // openness, wear and firelight side by side in one picture, so that a pixel gets all three in one look
 export const JOIN = HEAD + `uniform sampler2D T, X, Y; in vec2 q; out vec4 O; void main(){ vec2 p = q * .5 + .5; O = vec4( texelFetch( T, ivec2( gl_FragCoord.xy ), 0 ).r, texture( X, p ).r, texture( Y, p ).r, 1. ); }`;
-// the sky as seen in shiny things: one picture per roughness
-export const REFLECT = HEAD + `uniform float uR; uniform int F; uniform samplerCube uSeen; uniform bool uRoomy; in vec2 q; out vec4 O; ${SKY} vec3 env( vec3 v ){ if( uRoomy ){ vec3 p = textureLod( uSeen, v, 0. ).rgb; p *= p; return p * ( 1. + 3. * p * p ); } // the room as a small camera in its middle sees it; what the film curve pressed together is spread out again
+// What shiny things mirror. Step 0 paints the sky all round into uSeen (a room is photographed into it instead). Step 1 blurs that for rougher
+// surfaces: every look reads the smaller copy of the picture that fits its share of the directions, so sixteen looks are enough.
+export const REFLECT = HEAD + `uniform float uR, uSide; uniform int F, uStep; uniform samplerCube uSeen; uniform bool uRoomy; in vec2 q; out vec4 O; ${SKY} vec3 env( vec3 v ){
   vec3 c = mix( sky( v ), E, smoothstep( 0., -.045, v.y ) ); float a = atan( v.x, v.z ), t = .115 + .028 * abs( sin( a * 21. ) ) + .016 * abs( sin( a * 47. + 1. ) ); c = mix( c, E * vec3( .5, .62, .42 ), smoothstep( t + .012, t - .012, v.y ) * smoothstep( -.02, .005, v.y ) ); return mix( vec3( dot( c, vec3( .2126, .7152, .0722 ) ) ), c, .6 ); }
-void main(){ vec3 n = normalize( F == 0 ? vec3( 1., -q.y, -q.x ) : F == 1 ? vec3( -1., -q.y, q.x ) : F == 2 ? vec3( q.x, 1., q.y ) : F == 3 ? vec3( q.x, -1., -q.y ) : F == 4 ? vec3( q.x, -q.y, 1. ) : vec3( -q.x, -q.y, -1. ) ), c = vec3( 0. ); if( uR == 0. ){ O = vec4( sqrt( env( n ) * .25 ), 1. ); return; }
-  vec3 t = normalize( cross( abs( n.y ) > .9 ? vec3( 1., 0., 0. ) : vec3( 0., 1., 0. ), n ) ), b = cross( n, t ); float a = uR * uR, w = 0.; for( int k = 0; k < 48; k++ ){ float u = ( float( k ) + .5 ) / 48., f = float( k ) * 2.39996, z = sqrt( ( 1. - u ) / ( 1. + ( a * a - 1. ) * u ) ), s = sqrt( 1. - z * z ); vec3 h = t * s * cos( f ) + b * s * sin( f ) + n * z, l = 2. * dot( n, h ) * h - n; float g = dot( n, l ); if( g > 0. ){ c += env( l ) * g; w += g; } } O = vec4( sqrt( c / max( w, 1e-3 ) * .25 ), 1. ); }`;
+vec3 look( vec3 v, float l ){ vec3 p = textureLod( uSeen, v, l ).rgb; p *= p; return uRoomy ? p * ( 1. + 3. * p * p ) : p * 4.; } // the film curve pressed the bright parts of a room together; here they are spread out again
+void main(){ vec3 n = normalize( F == 0 ? vec3( 1., -q.y, -q.x ) : F == 1 ? vec3( -1., -q.y, q.x ) : F == 2 ? vec3( q.x, 1., q.y ) : F == 3 ? vec3( q.x, -1., -q.y ) : F == 4 ? vec3( q.x, -q.y, 1. ) : vec3( -q.x, -q.y, -1. ) ), c = vec3( 0. ); if( uStep == 0 ){ O = vec4( sqrt( env( n ) * .25 ), 1. ); return; } if( uR == 0. ){ O = vec4( sqrt( look( n, 0. ) * .25 ), 1. ); return; }
+  vec3 t = normalize( cross( abs( n.y ) > .9 ? vec3( 1., 0., 0. ) : vec3( 0., 1., 0. ), n ) ), b = cross( n, t ); float a = uR * uR, a2 = a * a, w = 0., whole = 6. * uSide * uSide / 12.566; for( int k = 0; k < 16; k++ ){ float u = ( float( k ) + .5 ) / 16., f = float( k ) * 2.39996, z = sqrt( ( 1. - u ) / ( 1. + ( a2 - 1. ) * u ) ), s = sqrt( 1. - z * z ), e = z * z * ( a2 - 1. ) + 1.; vec3 h = t * s * cos( f ) + b * s * sin( f ) + n * z, l = 2. * dot( n, h ) * h - n; float g = dot( n, l ); if( g > 0. ){ c += look( l, max( 0., .5 * log2( whole * 12.566 * e * e / ( 16. * a2 ) ) + .6 ) ) * g; w += g; } } O = vec4( sqrt( c / max( w, 1e-3 ) * .25 ), 1. ); }`;
 
 // nearest and farthest depth in each 8 x 8 patch of the shadow picture, then widened by two patches on every side
 // What lies in each patch of the shadow picture (PATCH texels wide) and uReach patches round it, just further than any half-shadow extends.
@@ -103,35 +115,33 @@ uniform highp float uCut; in highp float vY;
 #define CLIP
 #endif
 ` + ACES + `
-uniform vec3 uSunC, uSunD, uSky, uHaze, uLean, uFire; uniform vec4 uFlat; uniform float uLK, uOpen, uClay, uPhase; uniform ivec2 uTaps; uniform vec3 uShare; uniform highp usampler2D uRange; uniform highp vec4 uShade;
-uniform sampler2D uLight, uOpenS; uniform sampler2DArray uA, uN; uniform sampler2DShadow uSh; uniform highp sampler2D uSd; uniform samplerCube uEnv, uRoom; uniform float uRoomA;
+uniform vec3 uSunC, uSunD, uSky, uHaze, uLean, uFire; uniform vec4 uFlat; uniform highp float uSoft; uniform float uLK, uOpen, uClay, uPhase; uniform int uTaps; uniform float uShare; uniform highp usampler2D uRange; uniform highp vec4 uShade;
+uniform sampler2D uLight, uOpenS; uniform sampler2DArray uA, uN; uniform sampler2DShadow uSh; uniform samplerCube uEnv, uRoom; uniform float uRoomA;
 in highp vec3 vE, vS; in highp vec2 vT, vG; centroid in highp vec2 vL; in vec3 vN, vA, vB; in vec4 vI, vAir; flat in vec4 vTint, vK; out vec4 O;
-// Share of the sun's disc in view. uRange tells whether a shadow can begin or end near this place at all: if everything there is
-// nearer the sun it is dark, if there is no edge one look settles it. Only at an edge is the disc (0.53 degrees wide) sampled; what
-// casts the shadow from further off blurs it more. The samples follow the slope of the surface, so it never shades itself.
-float sun( float noise ){ highp vec3 s = vS; if( max( abs( s.x - .5 ), abs( s.y - .5 ) ) > .5 ) return 1.;
+// Share of the sun's disc in view. uRange tells whether a shadow can begin or end near this place at all: if everything there is nearer the
+// sun it is dark, if there is no edge one look settles it. Only at an edge is the disc (0.53 degrees wide) sampled; the further off the
+// thing that casts the shadow, the wider its blur. uSoft: two dots of the shadow picture, so that its steps never show. While walking every pixel
+// looks at the same places: turning them at random would hide few looks behind grain, and grain crawls. The looks follow the slope
+// of the surface, so it never shades itself.
+float sun( float turned ){ highp vec3 s = vS; if( max( abs( s.x - .5 ), abs( s.y - .5 ) ) > .5 ) return 1.;
   highp float e = ( abs( vG.x ) + abs( vG.y ) ) * .055; highp vec2 mm = vec2( texelFetch( uRange, ivec2( s.xy * vec2( textureSize( uRange, 0 ) ) ), 0 ).rg ) * ( 1. / 65535. ); if( s.z - e > mm.y ) return 0.; if( s.z + e < mm.x || mm.x > .99999 ) return texture( uSh, s );
-  // far: how wide the nearest thing with an edge here could blur its shadow; nothing further out matters
-  // places spread evenly over the disc: each turned 137.5 degrees from the last. The number comes from outside: more when standing still
-  float a = noise * 6.2832, k = 0.; vec2 d = vec2( cos( a ), sin( a ) ); highp float b = 0., far = clamp( ( s.z - mm.x ) * uShade.z * .00465, .007, .055 ); const mat2 turn = mat2( -.73737, .67549, -.67549, -.73737 );
-  for( int i = 0; i < uTaps.x; i++ ){ highp vec2 o = d * ( sqrt( ( float( i ) + .5 ) * uShare.x ) * far ); d = turn * d; highp float z = texture( uSd, s.xy + o * uShade.xy ).r; if( z < s.z + dot( o, vG ) ){ b += z; k++; } }
-  if( k == 0. ) return texture( uSh, s ); if( k > uShare.z ) return 0.; float w = clamp( ( s.z - b / k ) * uShade.z * .00465, .007, far ), v = 0.;
-  for( int i = 0; i < uTaps.y; i++ ){ highp vec2 o = d * ( sqrt( ( float( i ) + .5 ) * uShare.y ) * w ); d = turn * d; v += texture( uSh, vec3( s.xy + o * uShade.xy, s.z + dot( o, vG ) ) ); }
-  return v * uShare.y; }
+  float a = turned * 6.2832, v = 0., w = clamp( ( s.z - mm.x ) * uShade.z * .00465, uSoft, .055 ); vec2 d = vec2( cos( a ), sin( a ) ) * w; const mat2 turn = mat2( -.73737, .67549, -.67549, -.73737 ); // spread evenly over the disc: each turned 137.5 degrees from the last
+  for( int i = 0; i < uTaps; i++ ){ highp vec2 o = d * sqrt( ( float( i ) + .5 ) * uShare ); d = turn * d; v += texture( uSh, vec3( s.xy + o * uShade.xy, s.z + dot( o, vG ) ) ); }
+  return v * uShare; }
 void main(){ CLIP vec3 c; if( vK.x > 50. ){ c = vAir.rgb;
 #ifdef CUT
     c = mix( c, vec3( .62 ), uClay * .5 );
 #endif
     O = vec4( tone( c ), 1. ); return; }
   // sunlight first, while nothing else has to be kept in mind: that halves the working memory and lets twice as many pixels run at once
-  float noise = fract( grain( gl_FragCoord.xy ) + uPhase ), s = 0.; vec4 l = vI; float wear = 1., fire = 0.; if( vK.z == 0. ){ vec3 o = texture( uOpenS, vL ).rgb; l = vec4( texture( uLight, vL ).rgb, o.r ); wear = o.g; fire = o.b * o.b; } float open = l.a * l.a;
+  float noise = grain( gl_FragCoord.xy ), s = 0.; vec4 l = vI; float wear = 1., fire = 0.; if( vK.z == 0. ){ vec3 o = texture( uOpenS, vL ).rgb; l = vec4( texture( uLight, vL ).rgb, o.r ); wear = o.g; fire = o.b * o.b; } float open = l.a * l.a;
 #ifdef CUT
   bool sunny = open > .0015 || uOpen > 0. || vK.z > 0.; open = mix( open, .3 + .7 * l.a, uOpen );
 #else
   bool sunny = open > .0015 || vK.z > 0.;
 #endif
-  if( sunny && uSunC.r > 0. && dot( vN, uSunD ) > 0. ) s = sun( noise );
-  vec3 g = normalize( vN ); highp vec3 at = vec3( vT, vK.x ); vec4 t = texture( uA, at ), u = texture( uN, at ); vec3 col = t.rgb * vTint.rgb * wear; float rough = u.z * vTint.w, metal = vK.y, cave = u.w; vec2 k = u.xy * 2. - 1.00392;
+  if( sunny && uSunC.r > 0. && dot( vN, uSunD ) > 0. ) s = sun( uPhase < 0. ? .17 : fract( noise + uPhase ) );
+  vec3 g = normalize( vN ); highp vec3 at = vec3( vT, vK.x ); float far = vK.y < 0. ? .4 : 0.; vec4 t = texture( uA, at, far ), u = texture( uN, at, far ); vec3 col = t.rgb * vTint.rgb * wear; float rough = u.z * vTint.w, metal = vK.y, cave = u.w; vec2 k = u.xy * 2. - 1.00392;
   vec3 through = vec3( 0. ); if( vK.x == ${GRASS}. ){ col *= .55 + 3. * texture( uA, vec3( vT * .0713 + .3, vK.x ) ).g; // broad drifts, so the lawn does not repeat
     highp vec3 E = vE; float f = max( -dot( E, uSunD ) * inversesqrt( dot( E, E ) ), 0. ); through = col * vec3( .62, .58, .2 ) * ( f * f ); } // looking towards the sun: light that comes through the blades, yellower than what they throw back
 #ifdef CUT
@@ -140,7 +150,11 @@ void main(){ CLIP vec3 c; if( vK.x > 50. ){ c = vAir.rgb;
   vec3 n = normalize( g + vA * k.x + vB * k.y ); vec3 inner = l.rgb * l.rgb * uLK + uFire * fire; float nl = max( dot( n, uSunD ), 0. ); s *= nl;
   vec3 air = vAir.rgb * ( 1. + dot( n - g, uLean ) ), irr = ( mix( uSky, air, open ) * open + inner ) * cave; // open sky and what bounces about, worked out beforehand
   if( metal < 0. ) c = ( irr + uSunC * s ) * ( col * .31831 + .011 ) + uSunC * s * through; // render, gravel, grass: too rough to mirror anything, a faint sheen is all
-  else { highp vec3 E = vE; vec3 e = E * inversesqrt( dot( E, E ) ), f0 = mix( vec3( .04 ), col, metal ), dif = col * ( ( 1. - metal ) * .31831 ); float nv = max( dot( n, e ), .002 ); rough = max( rough, .06 );
+  else { highp vec3 E = vE; vec3 e = E * inversesqrt( dot( E, E ) ), f0 = mix( vec3( .04 ), col, metal ), dif = col * ( ( 1. - metal ) * .31831 ); float nv = max( dot( n, e ), .002 ); 
+#ifdef BEND
+    vec3 dx = dFdx( vN ), dy = dFdy( vN ); rough = sqrt( rough * rough * rough * rough + min( .1 * ( dot( dx, dx ) + dot( dy, dy ) ), .07 ) ); rough = sqrt( rough ); // a thin round bar turns through many directions within one dot: what it mirrors there is their mean. Only furniture has such bars, and this doubles the working memory, so only furniture is drawn with it
+#endif
+    rough = max( rough, .06 );
     // indoors the colour comes from what is mirrored, the brightness from the light that arrives here
     vec3 m = reflect( -e, n ), w = textureLod( uEnv, m, rough * 5. ).rgb, i = textureLod( uRoom, m, rough * 5. ).rgb; w = w * w * ( 4. * open ) + i * i * ( uRoomA * ( 1. - open ) * dot( inner, vec3( .2126, .7152, .0722 ) ) ); vec4 x = rough * vec4( -1., -.0275, -.572, .022 ) + vec4( 1., .0425, 1.04, -.04 ); float y = min( x.x * x.x, exp2( -9.28 * nv ) ) * x.x + x.y; c = irr * dif + w * ( f0 * ( x.z - 1.04 * y ) + x.w + 1.04 * y ) * cave;
     if( s > 0. ){ vec3 h = normalize( e + uSunD ), q = cross( n, h ); float r2 = rough * rough, a = dot( n, h ) * r2, d = r2 / ( dot( q, q ) + a * a ), p = 1. - max( dot( e, h ), 0. ), p2 = p * p; c += uSunC * s * ( dif + ( f0 + ( 1. - f0 ) * ( p2 * p2 * p ) ) * min( min( d, 100. ) * d * .159155 / mix( 2. * nl * nv, nl + nv, r2 ), 40. ) ); } } // the cross product keeps the glint exact in 16 bits

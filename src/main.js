@@ -22,31 +22,31 @@ const fail = (t) => { document.querySelector('#load span').textContent = t; docu
 
 async function start() {
   const t0 = performance.now(), plan = readPlan(blueprint), house = await openHouse(data); let view; try { view = new View($('view'), house, touch); } catch { return fail('This browser cannot show 3D graphics (WebGL 2 is missing or switched off).'); } bar(0.2); await pause();
-  const full = Math.min(window.devicePixelRatio, 2), STILL = 16, V = view.set, day = new Daylight(plan, house.ch), rig = new Rig(plan.player.eye_height_m), overlay = new Overlay(view, $('tags'), plan), section = { on: false, plane: { constant: 100 }, set(z) { const on = z !== null; if (on !== this.on || (on && z !== this.plane.constant)) view.dirty = true; this.on = on; if (on) this.plane.constant = z; V.cut = z; } }; let ratio = full;
+  const STILL = 16, V = view.set, day = new Daylight(plan, house.ch), rig = new Rig(plan.player.eye_height_m), overlay = new Overlay(view, $('tags'), plan), section = { on: false, plane: { constant: 100 }, set(z) { const on = z !== null; if (on !== this.on || (on && z !== this.plane.constant)) view.dirty = true; this.on = on; if (on) this.plane.constant = z; V.cut = z; } }; let ratio = Math.min(devicePixelRatio, 2);
   const renderer = { domElement: view.canvas, info: { render: view.stats }, getContext: () => view.gl, render: (k = 0) => (k ? view.still(rig.cam, k) : view.render(rig.cam)) };
   for (const v of view.surfaces()) { bar(0.2 + 0.4 * v); await pause(); } view.pictures(await house.pics); bar(0.7); await pause();
   const world = new World(house.collider, plan), walker = new Walker(world), nav = new Nav(world), tour = buildTour(plan, world), eye = world.eye; bar(0.9); await pause();
 
   // ---- state ----------------------------------------------------------------------------------
   const Z = { GF: plan.Z.GF, '1F': plan.Z.F1, RF: plan.Z.RF }, suns = presets(plan.bp.project.latitude_deg), first = plan.stops[0];
-  const S = { mode: 'walk', study: 'pbr', sheet: null, cut: 4.5, floor: 'GF', yaw: 0, pitch: 0, lookY: 0, lookP: 0, glide: null, steer: true, t: 0, playing: false, blend: null, exposure: 0, tones: { open: 0, clay: 0 } }; let need = 3, W = 1, H = 1, last = 0, streak = 0, slow = 0, cutNow = null;
+  const S = { mode: 'walk', study: 'pbr', sheet: null, cut: 4.5, floor: 'GF', yaw: 0, pitch: 0, lookY: 0, lookP: 0, glide: null, steer: true, t: 0, playing: false, blend: null, exposure: 0, tones: { open: 0, clay: 0 } }; let need = 3, W = 1, H = 1, cutNow = null;
   const wake = (n = 2) => { need = Math.max(need, n); }, inside = () => S.mode === 'walk' || S.mode === 'tour';
   const aim = (from, at) => { const dx = at[0] - from.x, dz = -at[1] - from.z; S.yaw = S.lookY = Math.atan2(-dx, -dz); S.pitch = S.lookP = Math.atan2(at[2] - from.y - eye, Math.hypot(dx, dz)); };
   walker.place(first.pos[0], 0, -first.pos[1]); aim(walker.pos, first.look_at);
 
   // ---- light for the exposure: mean of the baked values near any place, on a half-metre raster ----------
   const FX = 46, FY = 41, NL = house.ch.length, Q = NL + 3, top = [1, 1, ...house.sun.top], field = [0, 1, 2].map((l) => Float32Array.from(house.field.subarray(l * FX * FY * Q, (l + 1) * FX * FY * Q), (v, k) => (k % Q === Q - 1 ? v : (v / 255) ** 2 * top[k % Q])));
-  const DARK = house.ch.map(() => 0), OPEN = { V: 0.85, B: 0.1, L: DARK }, lightAt = (x, y, h) => { const a = Math.round(x * 2) + 1, b = Math.round(y * 2) + 1, f = field[h < 1.7 ? 0 : h < 4.9 ? 1 : 2], s = new Float32Array(Q); for (let j = b - 3; j <= b + 3; j++) for (let i = a - 3; i <= a + 3; i++) { if (i < 0 || j < 0 || i >= FX || j >= FY) { s[0] += 1; s[Q - 1] += 1; continue; } const o = (j * FX + i) * Q; if (!f[o + Q - 1]) continue; for (let c = 0; c < Q; c++) s[c] += f[o + c]; } const n = s[Q - 1]; return n ? { V: s[0] / n, B: s[1] / n, L: DARK.map((_, k) => s[k + 2] / n) } : OPEN; };
+  const DARK = house.ch.map(() => 0), OPEN = { V: 0.85, B: 0.1, L: DARK }, known = { k: -1, l: null }, lightAt = (x, y, h) => { const a = Math.round(x * 2) + 1, b = Math.round(y * 2) + 1, fl = h < 1.7 ? 0 : h < 4.9 ? 1 : 2, key = (a + 100) * 1000 + (b + 100) + fl * 1e6; if (known.k !== key) { known.k = key; known.l = lookUp(a, b, field[fl]); } return known.l; }, lookUp = (a, b, f) => { const s = new Float32Array(Q); for (let j = b - 3; j <= b + 3; j++) for (let i = a - 3; i <= a + 3; i++) { if (i < 0 || j < 0 || i >= FX || j >= FY) { s[0] += 1; s[Q - 1] += 1; continue; } const o = (j * FX + i) * Q; if (!f[o + Q - 1]) continue; for (let c = 0; c < Q; c++) s[c] += f[o + c]; } const n = s[Q - 1]; return n ? { V: s[0] / n, B: s[1] / n, L: DARK.map((_, k) => s[k + 2] / n) } : OPEN; };
 
   // ---- light ----------------------------------------------------------------------------------
-  let skyDue = 0; const setSun = (az, el, final = true) => { home.halt(); home.setSun(az, el); day.set(az, el); const now = performance.now(); if (final || now - skyDue > 50) { view.sky(day); skyDue = now; } V.day = Math.min(1, day.level.mean * 1.6); if (final) mirror(); S.sun = suns.find((s) => Math.abs(s.az - az) < 0.6 && Math.abs(s.el - el) < 0.6)?.id; paper(); wake(3); };
+  let skyDue = 0; const setSun = (az, el, final = true) => { home.halt(); home.setSun(az, el); day.set(az, el); const now = performance.now(); if (final || now - skyDue > 50) { view.sky({ ...day }); skyDue = now; } V.day = Math.min(1, day.level.mean * 1.6); if (final) mirror(); S.sun = suns.find((s) => Math.abs(s.az - az) < 0.6 && Math.abs(s.el - el) < 0.6)?.id; paper(); wake(3); };
   // what chrome, glaze and window panes reflect indoors: the living room as seen from its middle
-  const SEE = [3.6, 12.2, 1.45], mirror = (one = -1) => { const l = lightAt(SEE[0], SEE[1], plan.Z.F1 + 0.1), sum = l.B * day.level.mean * Math.PI + l.V * day.level.sky + l.L.reduce((s, v, k) => s + v * day.lamps[k][1], 0); view.reflect([SEE[0], plan.Z.F1 + SEE[2], -SEE[1]], sum, day.exposure(l), one); wake(2); };
+  const SEE = [3.6, 12.2, 1.45], seat = lookUp(Math.round(SEE[0] * 2) + 1, Math.round(SEE[1] * 2) + 1, field[1]), seen = () => [[SEE[0], plan.Z.F1 + SEE[2], -SEE[1]], seat.B * day.level.mean * Math.PI + seat.V * day.level.sky + seat.L.reduce((s, v, k) => s + v * day.lamps[k][1], 0), day.exposure(seat)], mirror = () => { view.reflect(...seen()); wake(2); };
   // white background for the study models, matched to the current exposure
   const paper = () => { V.mute = S.tones.mute ?? 0; const k = 0.86 / Math.max(0.2, S.exposure || 0.6); V.tone = [0.93 * k, 0.915 * k, 0.88 * k]; };
   // ---- living in it ---------------------------------------------------------------------------
-  const sound = new Sound(); let face = 0; const home = new Home({ view, day, house, plan, world, walker, sound, S, wake, relight: () => { view.lamps(day); mirror(); }, say: (t, ms) => hint(t, ms), turned: () => { mirror(face = (face + 1) % 6); V.day = Math.min(1, day.level.mean * 1.6); S.sun = null; } });
-  const live = (on) => { if (on === home.live) return; home.halt(); home.live = on; if (!on) { view.sky(day); mirror(); } ui(); wake(3); };
+  const sound = new Sound(); const home = new Home({ view, day, house, plan, world, walker, sound, S, wake, relight: () => { view.queue('light', view.lightStep({ ...day }, 8)); const q = view.roomStep(...seen()); view.queue('room', (function* () { while (view.jobs.light) yield; yield* q; })()); wake(3); }, say: (t, ms) => hint(t, ms), turned: () => { if (!view.jobs.room) view.queue('room', view.roomStep(...seen())); V.day = Math.min(1, day.level.mean * 1.6); S.sun = null; } });
+  const live = (on) => { if (on === home.live) return; home.halt(); home.live = on; if (!on) { view.sky({ ...day }); mirror(); } ui(); wake(3); };
   // a morning in June, a little after half past five by the sun: in bed, with the light just coming in at the east window
   const rise = () => { const bed = home.things.find((t) => t.kind === 'lie'); dissolve(); if (S.mode !== 'walk') { S.mode = 'walk'; S.playing = false; S.glide = null; map.follow = true; dress(); } S.sheet = null; home.hour = 5.6; for (const k in day.hand) delete day.hand[k]; const s = solar(plan.bp.project.latitude_deg, home.hour); $('start').hidden = true; setSun(s.az, s.el); walker.place(18.3, Z['1F'], -12.75); home.sit(bed, true); S.fresh = true; live(true); };
   // what is underfoot, for the sound of steps
@@ -85,7 +85,7 @@ async function start() {
   }
 
   // ---- interface ------------------------------------------------------------------------------
-  const map = new Minimap($('plan'), plan, house, go), sheet = $('sheet'), PLAY = 'M6.5 4l9 6-9 6z', STOP = 'M7 4.5v11M13 4.5v11', AGAIN = 'M15.5 10a5.5 5.5 0 1 1-1.7-4M15.8 3v3.4h-3.4';
+  const map = new Minimap($('plan'), $('me'), plan, house, go), sheet = $('sheet'), PLAY = 'M6.5 4l9 6-9 6z', STOP = 'M7 4.5v11M13 4.5v11', AGAIN = 'M15.5 10a5.5 5.5 0 1 1-1.7-4M15.8 3v3.4h-3.4';
   let hintT = 0; function hint(t, ms = 0) { const e = $('hint'); clearTimeout(hintT); e.hidden = !t; if (t) { e.textContent = t; if (ms) hintT = setTimeout(() => hint(null), ms); } }
   const big = (on) => { free = null; $('map').classList.toggle('big', on); $('grow').setAttribute('aria-pressed', on); map.resize(); wake(); };
   const range = (id, label, min, max, step, value, text) => `<label>${label}<input type="range" id="${id}" min="${min}" max="${max}" step="${step}" value="${value}"><output>${text}</output></label>`;
@@ -154,24 +154,37 @@ async function start() {
     V.fog = [rig.dist + 45, rig.dist + 230]; V.F = Math.max(0.3, rig.cam.position.y); return busy;
   }
   // the label beside the thing that can be used from here
-  let shownPick = '', free = null; new ResizeObserver(() => { free = null; wake(); }).observe($('dock')); function offer() { const t = S.mode === 'walk' && !S.glide && S.study === 'pbr' ? home.reach(rig.cam.position, rig.cam.getWorldDirection(ahead)) : null; home.pick = t; const w = t ? home.word(t) : ''; if (w !== shownPick) { shownPick = w; chip.hidden = !t; if (t) chip.textContent = w; } if (!t) return; const v = ahead.copy(t.kind === 'door' ? t.mid : t.p); v.y += Math.min(0.22, t.r); v.project(rig.cam); if (!free) { const m = $('map').getBoundingClientRect(), d = $('dock').getBoundingClientRect(), t = $('title').getBoundingClientRect(); free = { m, t, d }; } const w2 = chip.offsetWidth / 2 + 8, x = clamp((v.x * 0.5 + 0.5) * W, w2, W - w2), low = free.d.left - w2 < x && x < free.d.right + w2 ? free.d.top - 10 : H - 10, over = (r) => (x + w2 > r.left && x - w2 < r.right ? r.bottom + 50 : 50); chip.style.transform = `translate(${x.toFixed(0)}px,${clamp((0.5 - v.y * 0.5) * H - 12, Math.min(low, Math.max(over(free.m), over(free.t))), low).toFixed(0)}px) translate(-50%,-100%)`; }
+  let shownPick = '', free = null, wideUse = 0, beat = 0; new ResizeObserver(() => { free = null; wake(); }).observe($('dock')); function offer() { if (beat++ % 4 === 0 || need < 2 || S.mode !== 'walk') { const t = S.mode === 'walk' && !S.glide && S.study === 'pbr' ? home.reach(rig.cam.position, rig.cam.getWorldDirection(ahead)) : null; home.pick = t; const w = t ? home.word(t) : ''; if (w !== shownPick) { shownPick = w; chip.hidden = !t; if (t) { chip.textContent = w; wideUse = chip.offsetWidth; } } } const t = home.pick; if (!t) return; const v = ahead.copy(t.kind === 'door' ? t.mid : t.p); v.y += Math.min(0.22, t.r); v.project(rig.cam); if (!free) { const m = $('map').getBoundingClientRect(), d = $('dock').getBoundingClientRect(), t = $('title').getBoundingClientRect(); free = { m, t, d }; } const w2 = wideUse / 2 + 8, x = clamp((v.x * 0.5 + 0.5) * W, w2, W - w2), low = free.d.left - w2 < x && x < free.d.right + w2 ? free.d.top - 10 : H - 10, over = (r) => (x + w2 > r.left && x - w2 < r.right ? r.bottom + 50 : 50); chip.style.transform = `translate(${x.toFixed(2)}px,${clamp((0.5 - v.y * 0.5) * H - 12, Math.min(low, Math.max(over(free.m), over(free.t))), low).toFixed(2)}px) translate(-50%,-100%)`; }
   function draw(dt) {
-    if (walker.pos.y > 1) $('start').hidden = true; const l = place(); renderer.render(); offer(); if (!$('tags').hidden) overlay.update(rig.cam, W, H);
+    if (walker.pos.y > 1 && !$('start').hidden) $('start').hidden = true; const l = place(); renderer.render(); if (view.work()) wake(1); offer(); if (!$('tags').hidden) overlay.update(rig.cam, W, H);
     const lv = map.level, fov = 2 * Math.atan(Math.tan((rig.lens * Math.PI) / 360) * rig.aspect), more = map.draw(S.mode === 'plan' ? null : { x: walker.pos.x, y: -walker.pos.z, yaw: S.yaw, fov, level: l }, dt); if (map.level !== lv) ui(); return more;
   }
-  const fit = (r = ratio) => { const w = Math.round(W * r), h = Math.round(H * r), c = view.canvas; if (c.width !== w || c.height !== h) { c.width = w; c.height = h; } };
-  // Standing still there is time: the screen's own sharpness, and sixteen shifted pictures added up. Then nothing more is drawn.
-  let idle = 0, began = 0; function rest() { if (++idle < 8 || idle >= 8 + STILL || window.villa.hold) return; if (idle === 8) { began = performance.now(); if ((navigator.deviceMemory ?? 4) >= 6) fit(Math.max(ratio, Math.min(devicePixelRatio, 3, Math.sqrt(3.6e6 / (W * H))))); } /* a slow device stops after 3 s with the frames it has */ if (performance.now() - began > 3000 || renderer.render(idle - 7) === false) idle = 99; }
+  const fit = () => { const w = Math.round(W * ratio), h = Math.round(H * ratio), c = view.canvas; if (c.width !== w || c.height !== h) { c.width = w; c.height = h; } };
+  // Standing still there is time: sixteen slightly shifted pictures added up. Then nothing more is drawn. The size stays as it is: changing it
+  // would hold up the first step of the next walk.
+  let idle = 0, began = 0; function rest() { if (++idle < 8 || idle >= 8 + STILL || window.villa.hold) return; if (idle === 8) began = performance.now(); /* a slow device stops after 3 s with the frames it has */ if (performance.now() - began > 3000 || renderer.render(idle - 7) === false) idle = 99; }
   const measure = () => { free = null; W = innerWidth; H = innerHeight; fit(); rig.resize(W, H); map.resize(); if (!inside()) { room(); rig.goal.H = rig.home(S.mode).H; } wake(3); }; addEventListener('resize', measure); addEventListener('orientationchange', () => setTimeout(measure, 250));
+
+  // ---- pace -----------------------------------------------------------------------------------
+  // A screen may ask for 120 pictures a second. Pictures that take 10 ms would then be on show for one beat, then two, then one: that is what
+  // stutters, although the mean looks fine. So each gets the same time, 1/60 s, unless the device is quick enough for every beat.
+  const SHARE = 10.5; let gap = 9.6, last = 0, even = 1 / 60, late = 0, drawn = 0, least = 1.1, due = 0;
+  // How long does this device take for a picture of the furnished living room? The sharpness is chosen so that it fits, with room for heat and for the work of the passing day.
+  function gauge() {
+    const gl = view.gl, px = new Uint8Array(4), top = Math.min(devicePixelRatio, 2.6), time = (r, n) => { ratio = r; fit(); let t = 1e9; for (let k = 0; k < n; k++) { const a = performance.now(); view.render(rig.cam); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); t = Math.min(t, performance.now() - a); if (t > 90) break; } return t; };
+    rig.first(3.4, plan.Z.F1 + 1.6, -11.4, Math.PI - 0.1, -0.16); const r0 = Math.min(top, 1.6); time(r0, 3); const a = time(r0, 4); if (a > 90) { ratio = Math.min(devicePixelRatio, 1); return fit(); } const r1 = r0 * 0.6, b = time(r1, 4), each = Math.max(0.02 * a, a - b) / (r0 * r0 - r1 * r1), base = Math.max(0, a - each * r0 * r0);
+    ratio = Math.min(top, Math.max(least, Math.sqrt(Math.max(0, SHARE - base) / each))); if (base + each * ratio * ratio < 5.2) gap = 0; fit(); window.villa.cost = { base: +base.toFixed(2), each: +each.toFixed(2), ratio: +ratio.toFixed(2) };
+  }
   function tick(now) {
-    requestAnimationFrame(tick); const dt = Math.min(0.1, (now - last) / 1000 || 0.016); last = now; const busy = step(dt); if (busy) wake(1); if (need <= 0) { streak = 0; return rest(); } need--; if (idle) { idle = 0; fit(); } if (draw(dt)) wake(1);
-    // if a phone cannot hold the pace, give up a little sharpness, never the frame rate
-    if (window.villa.hold) return; if (streak++ > 12) { slow = slow * 0.95 + dt * 0.05; if (streak > 70 && slow > 1 / 48 && ratio > 1.2) { ratio = Math.max(1.2, ratio * 0.86); fit(); streak = 0; slow = 0; } } else slow = 1 / 60;
+    requestAnimationFrame(tick); const since = now - last; if (since < gap) return; last = now; let dt = Math.min(0.1, since / 1000); if (Math.abs(dt - even) < 0.0025) dt = even += (dt - even) * 0.1; else even = dt; // the time stamps tremble a little, the screen does not
+    const busy = step(dt); if (busy) wake(1); if (need <= 0) { drawn = late = 0; return rest(); } need--; idle = 0; if (draw(dt)) wake(1);
+    // If pictures keep coming late, a little sharpness is given up, never the pace; and that is done in a moment without movement, where it does not show
+    if (window.villa.hold || villa.cost === undefined) return; if (++drawn > 20 && since > 21) late++; if (drawn >= 170) { if (late > 14 && ratio > least) due = Math.max(least, ratio * 0.88); drawn = 20; late = 0; } if (due && (drawn > 110 || (walker.speed < 0.05 && Math.abs(S.lookY - S.yaw) < 0.002))) { ratio = due; due = 0; fit(); drawn = 0; }
   }
 
   // ---- go -------------------------------------------------------------------------------------
   Object.assign(S, { goalTones: { open: 0, clay: 0, mute: 0 } }); window.villa = { S, plan, house, walker, tour, rig, day, home, sound, live, rise, mirror, nav, world, renderer, view, section, setMode, setSun, suns, go, hop, play, step, draw, wake, dress, ui, hold: false, info: () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, surface: view.size, ratio }) };
-  measure(); setSun(suns[2].az, suns[2].el); dress(); ui(); step(0); draw(1); bar(1); villa.ms = Math.round(performance.now() - t0);
+  measure(); setSun(suns[2].az, suns[2].el); dress(); ui(); view.ready(); bar(0.95); await pause(); gauge(); step(0); draw(1); bar(1); villa.ms = Math.round(performance.now() - t0);
   $('load').classList.add('off'); setTimeout(() => $('load').remove(), 700); requestAnimationFrame(tick); hint(touch ? 'Left thumb walks. Right thumb looks.' : 'W A S D to walk. Drag to look.', 9000);
   // in idle moments: get the cut-open shaders and the route cells ready, a few milliseconds at a time
   // a phone may take the graphics chip away while the page is in the background: give everything back when it returns

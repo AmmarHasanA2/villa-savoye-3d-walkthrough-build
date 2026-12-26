@@ -19,6 +19,7 @@ svg { width: 20px; height: 20px; display: block; margin: auto; fill: none; strok
 
 #map { position: absolute; top: calc(var(--t) + var(--gap)); right: calc(var(--r) + var(--gap)); width: 142px; }
 #plan { display: block; width: 100%; aspect-ratio: 1.08; cursor: crosshair; touch-action: manipulation; }
+#paper { position: relative; overflow: hidden; } #me { position: absolute; left: 0; top: 0; pointer-events: none; will-change: transform; }
 #grow { position: absolute; right: 0; top: 0; color: var(--ink); } #grow svg { width: 15px; height: 15px; margin: 7px 7px auto auto; }
 #floors { border-top: 1px solid var(--line); } #floors button { flex: 1 1 auto; min-width: 0; font-size: 11.5px; }
 #map.big { width: min(calc(100vw - 2 * var(--gap) - var(--l) - var(--r)), 460px); z-index: 2; } #map.big #plan { aspect-ratio: 1; } #map.big #floors button { font-size: 13px; }

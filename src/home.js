@@ -47,7 +47,7 @@ export class Home {
   step(dt, eye, indoors) {
     let busy = false; this.t += dt; const S = this.view.set, near = (p, r) => p.distanceTo(eye) < r;
     for (const d of this.doors) { const c = this.v.set((d.hinge[0] + Math.cos(d.shut * DEG) * d.w * 0.5), this.floor + 1.2, -(d.hinge[1] + Math.sin(d.shut * DEG) * d.w * 0.5)), close = c.distanceTo(eye) < 1.25; // a shut door opens for whoever walks up to it
-      if (!d.open && close && !d.held) { d.open = true; this.sound?.latch(d.mid, true); } if (d.held && !close) d.held = false; const goal = d.open ? d.rest : d.shut, was = d.a; if (Math.abs(goal - d.a) > 0.05) { d.a += clamp(goal - d.a, -170 * dt, 170 * dt) * Math.min(1, 0.25 + Math.abs(goal - d.a) / 30); this.swing(d); busy = true; if (Math.abs(goal - d.a) <= 0.05 || was === d.rest || was === d.shut) this.view.dirty = true; } else if (d.a !== goal) { d.a = goal; this.swing(d); this.view.dirty = true; busy = true; } }
+      if (!d.open && close && !d.held) { d.open = true; this.sound?.latch(d.mid, true); } if (d.held && !close) d.held = false; const goal = d.open ? d.rest : d.shut, was = d.a; if (Math.abs(goal - d.a) > 0.05) { d.a += clamp(goal - d.a, -170 * dt, 170 * dt) * Math.min(1, 0.25 + Math.abs(goal - d.a) / 30); this.swing(d); busy = true; if (Math.abs(goal - d.a) <= 0.05 || was === d.rest || was === d.shut) this.view.recast(); } else if (d.a !== goal) { d.a = goal; this.swing(d); this.view.recast(); busy = true; } }
     const want = this.day.on[this.day.ch.indexOf('fire')], f = this.fire; if (Math.abs(want - f) > 0.004) { this.fire += clamp(want - f, -dt * 0.35, dt * 0.45); busy = true; } else this.fire = want;
     // flames flicker only where they can be seen; everywhere else the fire is a steady glow and the picture can come to rest
     const seen = this.fire > 0.02 && indoors && near(this.hearth.p, 13); const t = this.t, flick = seen ? 0.86 + 0.07 * Math.sin(t * 9.1) + 0.05 * Math.sin(t * 14.7 + 1) + 0.05 * Math.sin(t * 23.3 + 2) : 0.86; S.fire = this.fire * flick; S.flames = seen || this.fire > 0.02 ? [this.hearth.p.x, this.floor + 0.3, this.hearth.p.z, this.fire] : null; S.time = t; if (seen) busy = true;
@@ -55,8 +55,8 @@ export class Home {
     if (this.live) { busy = true; this.pass(dt); }
     this.sound?.follow(this, eye, dt); return busy;
   }
-  // The day goes by. The next light is prepared a little in every frame (view.ahead) and then shown at once, so no frame carries it all.
-  pass(dt) { this.lag = (this.lag ?? 0) + dt; if (this.next) { if (!this.next.next().done) return; this.next = null; } const h = this.hour, night = h > 21.5 || h < 3.6; this.hour = (h + (Math.min(this.lag, 0.5) / HOUR) * (night ? 6 : 1)) % 24; this.lag = 0; const s = solar(this.plan.bp.project.latitude_deg, Math.max(0.01, this.hour)); this.day.set(s.az, s.el); this.setClocks(); this.next = this.view.ahead({ ...this.day }); this.turned?.(); }
-  halt() { this.live = false; this.next = null; }
+  // The day goes by. Each step of the sun is worked out by the renderer in small pieces (View.work); the next begins when it is done.
+  pass(dt) { const V = this.view; this.lag = (this.lag ?? 0) + dt; if (V.jobs.sun) return; const h = this.hour, night = h > 21.5 || h < 3.6; this.hour = (h + (Math.min(this.lag, 0.5) / HOUR) * (night ? 6 : 1)) % 24; this.lag = 0; const s = solar(this.plan.bp.project.latitude_deg, Math.max(0.01, this.hour)); this.day.set(s.az, s.el); this.setClocks(); V.queue('sun', V.sunStep({ ...this.day })); if (!V.jobs.light) V.queue('light', V.lightStep({ ...this.day }, 16)); this.turned?.(); }
+  halt() { this.live = false; this.view.jobs = {}; }
 }
 const UP = new Vector3(0, 1, 0);
