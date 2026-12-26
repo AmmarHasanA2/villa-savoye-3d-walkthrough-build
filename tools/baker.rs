@@ -44,13 +44,20 @@ const GROUND: usize = 128; // half-metre cells of open ground round the house, f
 fn cell(p: V) -> usize { let a = ((p[0] - 10.75) * 2.0 + 64.0).clamp(0.0, 127.0) as usize; let b = ((p[2] + 9.5) * 2.0 + 64.0).clamp(0.0, 127.0) as usize; b * GROUND + a }
 fn frame(n: V) -> (V, V) { let t = unit(cross(if n[1].abs() > 0.9 { [1.0, 0.0, 0.0] } else { [0.0, 1.0, 0.0] }, n)); (t, cross(n, t)) }
 fn buried(i: &In, p: V) -> bool { let d = unit([0.3713, 0.7391, 0.5617]); let mut n = 0; i.caps.walk(p, d, 1e9, |_, k, _, _| { let t = &i.caps.tri[k]; n += if dot(cross(sub(t[1], t[0]), sub(t[2], t[0])), d) > 0.0 { 1 } else { -1 }; 1e9 }); n > 0 }
+// inside a piece of furniture, or in the hair's breadth between it and the wall: nobody sees that point. Furniture may lack an
+// underside, so it counts as inside when at least four of five looks (straight out, and to four sides) meet the back of a face first
+fn covered(i: &In, p: V, n: V) -> bool {
+    let back = |d: V, far: f32| i.bvh.first(p, d, far).map(|(t, k, _, _)| { let q = &i.bvh.tri[k]; (t, dot(cross(sub(q[1], q[0]), sub(q[2], q[0])), d) > 0.0) });
+    if let Some((t, b)) = back(n, 2.0) { if !b { return t < 0.012; } } else { return false; }
+    let (t, b) = frame(n); [t, b, [-t[0], -t[1], -t[2]], [-b[0], -b[1], -b[2]]].iter().filter(|s| matches!(back(unit(add(**s, n, 0.05)), 4.0), Some((_, true)))).count() >= 3
+}
 fn rays(n: usize) -> Vec<V> { (0..n).map(|k| { let (mut r, mut f, mut j) = (0.0f32, 0.5f32, k); while j > 0 { if j & 1 == 1 { r += f; } j >>= 1; f /= 2.0; } let u = (k as f32 + 0.5) / n as f32; let a = r * 6.2831853; [u.sqrt() * a.cos(), u.sqrt() * a.sin(), (1.0 - u).sqrt()] }).collect() }
 fn hash(k: u32) -> f32 { let mut h = k.wrapping_mul(374761393); h = (h ^ (h >> 13)).wrapping_mul(1274126177); ((h ^ (h >> 16)) & 0xffffff) as f32 / 16777216.0 }
 // starting points on a texel (four spread over it) that are not inside another solid
 fn starts(i: &In, t: &Tex, k: usize) -> Vec<(V, V)> {
     let q = &t.p[k * 14..k * 14 + 14]; let (p, n, r) = ([q[0], q[1], q[2]], unit([q[4], q[5], q[6]]), q[13]);
     if r > 0.0 { return (0..8).map(|j| { let a = j as f32 * 0.7853982 + 0.2; let n = unit([a.cos(), if j & 1 == 0 { 0.6 } else { -0.6 }, a.sin()]); (add(p, n, r), n) }).filter(|s| !buried(i, s.0)).collect(); }
-    let (du, dv) = ([q[7], q[8], q[9]], [q[10], q[11], q[12]]); [(-0.25, -0.12), (0.12, -0.25), (0.25, 0.12), (-0.12, 0.25)].iter().map(|&(a, b)| (add(add(add(p, du, a * q[3]), dv, b * q[3]), n, 0.006), n)).filter(|s| !buried(i, s.0)).collect()
+    let (du, dv) = ([q[7], q[8], q[9]], [q[10], q[11], q[12]]); [(-0.25, -0.12), (0.12, -0.25), (0.25, 0.12), (-0.12, 0.25)].iter().map(|&(a, b)| (add(add(add(p, du, a * q[3]), dv, b * q[3]), n, 0.006), n)).filter(|s| !buried(i, s.0) && (q[7..13].iter().all(|v| *v == 0.0) || !covered(i, s.0, n))).collect()
 }
 fn shared<T: Copy>(n: usize, v: T) -> Vec<T> { vec![v; n] }
 #[derive(Clone, Copy)] struct Ptr<T>(*mut T); unsafe impl<T> Send for Ptr<T> {} unsafe impl<T> Sync for Ptr<T> {}

@@ -37,7 +37,7 @@ export class Kit {
   // Turned on a lathe round the upright: list of [radius, height] from the bottom of the outside round to the inside
   lathe(mat, prof, seg = 16, { arc = [0, 360], sharp = 32, uv = null, squash = 1, base = false } = {}) {
     if (!base && prof.length > 2 && prof[0][0] === 0 && prof[1][1] === prof[0][1] && prof[1][0] > 0) prof = prof.slice(1); // the underside nobody sees
-    seg = Math.min(seg, Math.max(7, Math.round(7.5 + 66 * Math.max(...prof.map((q) => q[0])))));
+    seg = Math.min(seg, Math.max(7, Math.round(8 + 82 * Math.max(...prof.map((q) => q[0])))));
     const m = this.mesh(mat, 'small', this.group), dir = prof.slice(1).map((q, k) => unit([q[1] - prof[k][1], prof[k][0] - q[0]])), rows = []; let run = 0;
     prof.forEach(([r, z], k) => { const a = dir[k - 1], b = dir[k]; if (k) run += Math.hypot(r - prof[k - 1][0], z - prof[k - 1][1]); const ring = (n) => Array.from({ length: seg + 1 }, (_, i) => { const t = (arc[0] + ((arc[1] - arc[0]) * i) / seg) * DEG, c = Math.cos(t), s = Math.sin(t); return this.v(m, [r * c, r * s * squash, z], unit([n[0] * c, (n[0] * s) / squash, n[1]]), uv ?? [(i / seg) * 6.283 * Math.max(0.02, r), run]); });
       if (a && b && dot([...a, 0], [...b, 0]) < Math.cos(sharp * DEG)) rows.push([ring(a), ring(b)]); else { const n = unit([(a?.[0] ?? 0) + (b?.[0] ?? 0), (a?.[1] ?? 0) + (b?.[1] ?? 0)]), q = ring(n); rows.push([q, q]); } });

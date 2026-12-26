@@ -7,7 +7,7 @@ import { DoubleSide, Ray, Vector3 } from 'three';
 import { MeshBVH } from 'three-mesh-bvh';
 import { readPlan } from '../src/blueprint.js';
 import { buildModel } from '../src/geometry.js';
-import { FINISH, LAYERS } from '../src/finish.js';
+import { FINISH, GLOW, LAYERS } from '../src/finish.js';
 import { merge, texels, unwrap } from './atlas.mjs';
 const dir = process.argv[2], here = (p) => fileURLToPath(new URL(p, import.meta.url)), { W, H, ch, tenths } = JSON.parse(readFileSync(join(dir, 'meta.json'))), plan = readPlan(JSON.parse(readFileSync(here('../villa_savoye_blueprint.json')))), model = buildModel(plan, { cells: 'joints' }), m = merge(model), a = unwrap(m, W, H, tenths / 1000);
 const open = readFileSync(join(dir, 'open.u8')), lb = readFileSync(join(dir, 'light.f32')), light = new Float32Array(lb.buffer, lb.byteOffset, lb.length / 4), nv = m.p.length / 3, NC = ch.length + 2;
@@ -25,7 +25,7 @@ const at = new Int32Array(nv).fill(-1), order = [], ix = [], spans = [], base = 
 function nearFirst(tris) { const use = new Map(), done = new Uint8Array(tris.length), out = [], cache = []; tris.forEach((t, k) => t.forEach((v) => (use.get(v) ?? use.set(v, []).get(v)).push(k))); let next = 0; while (out.length < tris.length) { let best = -1, bs = -1; for (const v of cache) for (const k of use.get(v)) if (!done[k]) { const s = tris[k].filter((q) => cache.includes(q)).length; if (s > bs) { bs = s; best = k; } } if (best < 0) { while (done[next]) next++; best = next; } done[best] = 1; out.push(tris[best]); for (const v of tris[best]) { const i = cache.indexOf(v); if (i >= 0) cache.splice(i, 1); cache.unshift(v); } cache.length = Math.min(cache.length, 16); } return out; }
 if (base.some((b, k) => (base[k + 1] ?? order.length) - b > 65535)) throw new Error('too many corners for 16-bit indices');
 const room = base[1] ?? order.length, dict = [...new Set(order.slice(0, room).flatMap((v) => [m.p[3 * v], m.p[3 * v + 1], m.p[3 * v + 2]]))].sort((x, y) => x - y), code = new Map(dict.map((v, k) => [v, k])), nd = new Map(), n10 = (v, i) => [0, 1, 2].map((k) => (i < room ? Math.round(m.n[3 * v + k] * 511) : Math.round((Math.round(m.n[3 * v + k] * 127) / 127) * 511))), nid = order.map((v, i) => { const k = n10(v, i).join(); if (!nd.has(k)) nd.set(k, nd.size); return nd.get(k); });
-const GRID_AT = [0.5, 0.5, 21], FLAT = new Set(FINISH.flatMap((f, k) => (LAYERS[f.layer] === 'plain' ? [k] : []))), place = (v, k) => m.uv[2 * v + k] * (m.mat[v] === 8 ? 0.5 : 1); // the lawn is large, so it is stored at half scale
+const GRID_AT = [0.5, 0.5, 21], FLAT = new Set(FINISH.flatMap((f, k) => (LAYERS[f.layer] === 'plain' && !GLOW.includes(k) ? [k] : []))), place = (v, k) => m.uv[2 * v + k] * (m.mat[v] === 8 ? 0.5 : 1); // the lawn is large, so it is stored at half scale
 class Steps extends Uint8Array {}
 const parts = [], put = (name, arr) => parts.push([name, arr]), // A list of whole numbers up to 65535 is stored as steps from one to the next, small steps as small numbers of either sign, all low bytes first: that way deflate finds most to save
   delta = (l) => { const n = l.length, b = new Steps(2 * n); for (let k = 0; k < n; k++) { const d = ((l[k] - (k ? l[k - 1] : 0)) << 16) >> 16, z = d < 0 ? -2 * d - 1 : 2 * d; b[k] = z & 255; b[n + k] = z >> 8; } return b; }, T = (v) => Math.round(((v + 32) / 96) * 65535);

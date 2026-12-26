@@ -20,7 +20,7 @@ const LIT = new Set(['wall', 'slab', 'finish', 'ramp', 'apron', 'fixture']); // 
 // strip hidden in the joint can be left out; used when the light sits in a picture of its own.
 export function buildModel(plan, { cells = true } = {}) {
   const walls = []; // boxes of every straight wall, recorded in a first pass, then used as hard light boundaries
-  if (cells) build(plan, walls, true);
+  if (cells) { build(plan, walls, true); const { center: [x, y], radius_m: r } = plan.arc, w = plan.rooms.gf_garage.y1 + plan.wallT / 2, e = x - Math.sqrt(r * r - (w - y) ** 2); walls.push([e, w - 0.02, plan.Z.GF + 0.3, e, w + 0.02, plan.ceil.GF - 0.3]); } // where the curved glass meets the garage the paint changes from white to green
   return build(plan, walls, false, cells);
 }
 
