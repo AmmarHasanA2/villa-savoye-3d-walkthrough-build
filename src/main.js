@@ -1,11 +1,8 @@
-import { ACESFilmicToneMapping, Color, Fog, PCFShadowMap, Scene, WebGLRenderer } from 'three';
 import blueprint from '../villa_savoye_blueprint.json';
-import light from './light.data.js';
+import data from './house.data.js';
 import { readPlan, roomAt } from './blueprint.js';
-import { buildModel } from './geometry.js';
-import { applyLight, decodeLight } from './lightmap.js';
-import { createMaterials, uniforms } from './materials.js';
-import { assemble, Section } from './assemble.js';
+import { openHouse } from './house.js';
+import { View } from './view.js';
 import { Daylight, presets } from './daylight.js';
 import { Walker, World } from './physics.js';
 import { Glide, Nav } from './nav.js';
@@ -21,14 +18,11 @@ const bar = (v) => { document.querySelector('#load u').style.transform = `scaleX
 const fail = (t) => { document.querySelector('#load span').textContent = t; document.querySelector('#load i').hidden = true; };
 
 async function start() {
-  await pause(); let renderer; try { renderer = new WebGLRenderer({ canvas: $('view'), antialias: true, stencil: true, powerPreference: 'high-performance' }); } catch { return fail('This browser cannot show 3D graphics (WebGL 2 is missing or switched off).'); }
-  let ratio = Math.min(window.devicePixelRatio, 2); renderer.setPixelRatio(ratio); renderer.toneMapping = ACESFilmicToneMapping; renderer.localClippingEnabled = true; renderer.setClearColor(0xf6f3ec, 1);
-  renderer.shadowMap.enabled = true; renderer.shadowMap.type = PCFShadowMap; renderer.shadowMap.autoUpdate = false; renderer.info.autoReset = false; // the building stands still, so its shadows are drawn only when the sun or the cut moves
-  const t0 = performance.now(), plan = readPlan(blueprint), model = buildModel(plan); bar(0.2); await pause();
-  const baked = applyLight(model, await decodeLight(light).catch(() => null)), U = uniforms(), mats = await createMaterials(renderer, U, (v) => bar(0.2 + 0.55 * v));
-  const scene = new Scene(), root = assemble(model, mats), section = new Section(root, model, mats), day = new Daylight(renderer, scene, plan, U), rig = new Rig(plan.player.eye_height_m), overlay = new Overlay(root, $('tags'), plan); scene.add(root); scene.fog = new Fog(0xffffff, 40, 200);
-  bar(0.8); await pause();
-  const world = new World(model.collider, plan), walker = new Walker(world), nav = new Nav(world), tour = buildTour(plan, world), eye = world.eye; bar(0.9); await pause();
+  const t0 = performance.now(), plan = readPlan(blueprint), house = await openHouse(data); let view; try { view = new View($('view'), house, touch); } catch { return fail('This browser cannot show 3D graphics (WebGL 2 is missing or switched off).'); } bar(0.2); await pause();
+  const full = Math.min(window.devicePixelRatio, 2), STILL = 16, V = view.set, day = new Daylight(plan), rig = new Rig(plan.player.eye_height_m), overlay = new Overlay(view, $('tags'), plan), section = { on: false, plane: { constant: 100 }, set(z) { const on = z !== null; if (on !== this.on || (on && z !== this.plane.constant)) view.dirty = true; this.on = on; if (on) this.plane.constant = z; V.cut = z; } }; let ratio = full;
+  const renderer = { domElement: view.canvas, info: { render: view.stats }, getContext: () => view.gl, render: (k = 0) => (k ? view.still(rig.cam, k) : view.render(rig.cam)) };
+  for (const v of view.surfaces()) { bar(0.2 + 0.4 * v); await pause(); } view.pictures(await house.pics); bar(0.7); await pause();
+  const world = new World(house.collider, plan), walker = new Walker(world), nav = new Nav(world), tour = buildTour(plan, world), eye = world.eye; bar(0.9); await pause();
 
   // ---- state ----------------------------------------------------------------------------------
   const Z = { GF: plan.Z.GF, '1F': plan.Z.F1, RF: plan.Z.RF }, suns = presets(plan.bp.project.latitude_deg), first = plan.stops[0];
@@ -38,27 +32,25 @@ async function start() {
   walker.place(first.pos[0], 0, -first.pos[1]); aim(walker.pos, first.look_at);
 
   // ---- light for the exposure: mean of the baked values near any place, on a half-metre raster ----------
-  const FX = 46, FY = 41, field = ['GF', '1F', 'RF'].map(() => new Float32Array(FX * FY * 5)); for (const [k, g] of Object.entries(model.geometries)) if (/finish|ramp|apron/.test(k)) { const p = g.attributes.position, q = g.attributes.lit.array, n = g.attributes.normal; for (let i = 0; i < p.count; i++) { if (n.getY(i) < 0.8) continue; const y = p.getY(i), l = y < 1.7 ? 0 : y < 4.9 ? 1 : 2, a = Math.round(p.getX(i) * 2) + 1, b = Math.round(-p.getZ(i) * 2) + 1; if (a < 0 || b < 0 || a >= FX || b >= FY) continue; const o = (b * FX + a) * 5; for (let c = 0; c < 4; c++) field[l][o + c] += (q[i * 4 + c] / 255) ** 2; field[l][o + 4]++; } }
+  const FX = 46, FY = 41, field = [0, 1, 2].map((l) => Float32Array.from(house.field.subarray(l * FX * FY * 5, (l + 1) * FX * FY * 5), (v, k) => (k % 5 === 4 ? v : (v / 255) ** 2)));
   const lightAt = (x, y, h) => { const a = Math.round(x * 2) + 1, b = Math.round(y * 2) + 1, f = field[h < 1.7 ? 0 : h < 4.9 ? 1 : 2], s = [0, 0, 0, 0, 0]; for (let j = b - 3; j <= b + 3; j++) for (let i = a - 3; i <= a + 3; i++) { if (i < 0 || j < 0 || i >= FX || j >= FY) { s[0] += 1; s[4] += 1; continue; } const o = (j * FX + i) * 5; if (!f[o + 4]) continue; for (let c = 0; c < 4; c++) s[c] += f[o + c] / f[o + 4]; s[4]++; } const n = s[4] || 1; return s[4] ? { V: s[0] / n, B: s[1] / n, A: s[2] / n, E: s[3] / n } : { V: 1, B: 0, A: 0, E: 0 }; };
   const OPEN = { V: 0.85, B: 0.1, A: 0, E: 0 };
 
   // ---- light ----------------------------------------------------------------------------------
-  let envDue = 0; const setSun = (az, el, final = true) => { day.set(az, el); const now = performance.now(); if (final || now - envDue > 140) { day.bake(); envDue = now; } root.userData.lamps(day.lamp, Math.min(1, day.level.mean * 1.6)); S.sun = suns.find((s) => Math.abs(s.az - az) < 0.6 && Math.abs(s.el - el) < 0.6)?.id; paper(); wake(3); };
+  let skyDue = 0; const setSun = (az, el, final = true) => { day.set(az, el); const now = performance.now(); if (final || now - skyDue > 50) { view.sky(day); skyDue = now; } V.day = Math.min(1, day.level.mean * 1.6); S.sun = suns.find((s) => Math.abs(s.az - az) < 0.6 && Math.abs(s.el - el) < 0.6)?.id; paper(); wake(3); };
   // white background for the study models, matched to the current exposure
-  const paper = () => { const m = S.tones.mute ?? 0; day.u.mute.value = m; day.u.tone.value.setRGB(0.93, 0.915, 0.88).multiplyScalar(0.86 / Math.max(0.2, S.exposure || 0.6)); scene.fog.color.copy(day.fog).lerp(day.u.tone.value, m); };
+  const paper = () => { V.mute = S.tones.mute ?? 0; const k = 0.86 / Math.max(0.2, S.exposure || 0.6); day.tone = [0.93 * k, 0.915 * k, 0.88 * k]; };
 
   // ---- study modes ----------------------------------------------------------------------------
-  const RCC = { finish: 'rccSlab', column: 'rccColumn', edgePost: 'rccColumn', slab: 'rccSlab', ramp: 'rccRamp', stair: 'rccRamp', wall: 'ghost' }, KEEP = /^(site|apron|trunk|crown)$/;
   function dress() {
-    const rcc = S.study === 'rcc', plain = S.mode === 'plan'; S.goalTones = { clay: S.study === 'pbr' ? 0 : 1, open: section.on || S.mode === 'section' || S.mode === 'plan' || rcc ? 1 : 0, mute: S.study === 'pbr' ? 0 : 1 };
-    root.traverse((o) => { const u = o.userData; if (!u?.role) return; const swap = rcc && RCC[u.role]; o.material = mats[swap || u.mat]; o.visible = !(rcc && !swap && !KEEP.test(u.role)) && !(plain && (/^(trunk|crown)$/.test(u.role) || u.mat === 'grass')); if (u.cast === undefined) u.cast = o.castShadow; o.castShadow = u.cast && o.material !== mats.ghost && !(rcc && u.role === 'finish'); o.renderOrder = o.material === mats.ghost ? 2.5 : o.material === mats.rccSlab ? 2.2 : u.role === 'glass' ? 3 : 0; });
-    day.dome.visible = !plain; const marks = !inside() && (plain || rcc); overlay.set(marks || (rcc && inside()), plain ? S.floor : null, plain ? Z[S.floor] + 1.25 : 0.03); $('tags').hidden = !marks; renderer.shadowMap.needsUpdate = true; wake(3);
+    const rcc = S.study === 'rcc', plain = S.mode === 'plan'; S.goalTones = { clay: S.study === 'pbr' ? 0 : 1, open: section.on || S.mode === 'section' || S.mode === 'plan' || rcc ? 1 : 0, mute: S.study === 'pbr' ? 0 : 1 }; V.rcc = rcc; V.plain = plain;
+    const marks = !inside() && (plain || rcc); overlay.set(marks || (rcc && inside()), plain ? S.floor : null, plain ? Z[S.floor] + 1.25 : 0.03); $('tags').hidden = !marks; view.dirty = true; wake(3);
   }
 
   // ---- modes ----------------------------------------------------------------------------------
   const veil = $('veil'), vg = veil.getContext('2d');
   // holds the last picture and lets it fade over the next one
-  function dissolve() { if (!W || $('load')?.isConnected) return; const k = Math.min(1.5, ratio); veil.width = W * k; veil.height = H * k; renderer.render(scene, rig.cam); vg.drawImage(renderer.domElement, 0, 0, veil.width, veil.height); veil.className = 'on'; requestAnimationFrame(() => requestAnimationFrame(() => { veil.className = 'off'; })); }
+  function dissolve() { if (!W || $('load')?.isConnected) return; const k = Math.min(1.5, ratio); veil.width = W * k; veil.height = H * k; renderer.render(); vg.drawImage(renderer.domElement, 0, 0, veil.width, veil.height); veil.className = 'on'; requestAnimationFrame(() => requestAnimationFrame(() => { veil.className = 'off'; })); }
   const room = () => { const d = $('dock').getBoundingClientRect(), m = $('map').getBoundingClientRect(), gone = $('ui').classList.contains('gone'), wide = W > H * 1.15; rig.inset(gone || wide ? 0 : m.bottom, gone || !wide ? 0 : W - m.left, gone ? 0 : H - d.top); };
   function setMode(m) {
     if (m === S.mode && m !== 'tour') { if (!inside()) { room(); rig.outside(m, false); } wake(); return; } const was = inside(), old = S.mode; hint(null);
@@ -82,7 +74,7 @@ async function start() {
   }
 
   // ---- interface ------------------------------------------------------------------------------
-  const map = new Minimap($('plan'), plan, model, go), sheet = $('sheet'), PLAY = 'M6.5 4l9 6-9 6z', STOP = 'M7 4.5v11M13 4.5v11', AGAIN = 'M15.5 10a5.5 5.5 0 1 1-1.7-4M15.8 3v3.4h-3.4';
+  const map = new Minimap($('plan'), plan, house, go), sheet = $('sheet'), PLAY = 'M6.5 4l9 6-9 6z', STOP = 'M7 4.5v11M13 4.5v11', AGAIN = 'M15.5 10a5.5 5.5 0 1 1-1.7-4M15.8 3v3.4h-3.4';
   let hintT = 0; function hint(t, ms = 0) { const e = $('hint'); clearTimeout(hintT); e.hidden = !t; if (t) { e.textContent = t; if (ms) hintT = setTimeout(() => hint(null), ms); } }
   const big = (on) => { $('map').classList.toggle('big', on); $('grow').setAttribute('aria-pressed', on); map.resize(); wake(); };
   const range = (id, label, min, max, step, value, text) => `<label>${label}<input type="range" id="${id}" min="${min}" max="${max}" step="${step}" value="${value}"><output>${text}</output></label>`;
@@ -138,30 +130,35 @@ async function start() {
       rig.first(walker.pos.x, walker.eyeY, walker.pos.z, S.yaw, S.pitch);
     } else { if (Math.abs(mv.x) + Math.abs(mv.y) > 0) { rig.pan(-mv.x * dt * 500, mv.y * dt * 500, H); } busy = rig.update(dt) || busy; }
     // where the building is cut
-    const goal = S.mode === 'section' ? S.cut : S.mode === 'plan' ? Z[S.floor] + 1.2 : null; if (goal !== null) { cutNow ??= 8.7; const d = goal - cutNow; if (Math.abs(d) > 0.004) { cutNow += d * (1 - Math.exp(-dt * 9)); busy = true; renderer.shadowMap.needsUpdate = true; } else if (cutNow !== goal) { cutNow = goal; renderer.shadowMap.needsUpdate = true; busy = true; } } else if (cutNow !== null) { if (inside() || cutNow > 8.6) { cutNow = null; dress(); } else { cutNow += (8.8 - cutNow) * (1 - Math.exp(-dt * 7)); busy = true; renderer.shadowMap.needsUpdate = true; } }
-    if (section.on !== (cutNow !== null)) renderer.shadowMap.needsUpdate = true; section.set(cutNow);
-    for (const k of ['open', 'clay', 'mute']) { const g = S.goalTones[k], v = S.tones[k] ?? 0; if (Math.abs(g - v) > 0.003) { S.tones[k] = v + (g - v) * (1 - Math.exp(-dt * 7)); busy = true; } else S.tones[k] = g; } U.uOpen.value = S.tones.open; U.uClay.value = S.tones.clay;
+    const goal = S.mode === 'section' ? S.cut : S.mode === 'plan' ? Z[S.floor] + 1.2 : null; if (goal !== null) { cutNow ??= 8.7; const d = goal - cutNow; if (Math.abs(d) > 0.004) { cutNow += d * (1 - Math.exp(-dt * 9)); busy = true; } else if (cutNow !== goal) { cutNow = goal; busy = true; } } else if (cutNow !== null) { if (inside() || cutNow > 8.6) { cutNow = null; dress(); } else { cutNow += (8.8 - cutNow) * (1 - Math.exp(-dt * 7)); busy = true; } }
+    section.set(cutNow);
+    for (const k of ['open', 'clay', 'mute']) { const g = S.goalTones[k], v = S.tones[k] ?? 0; if (Math.abs(g - v) > 0.003) { S.tones[k] = v + (g - v) * (1 - Math.exp(-dt * 7)); busy = true; } else S.tones[k] = g; } V.open = S.tones.open; V.clay = S.tones.clay;
     // the eye gets used to the light
-    const p = walker.pos, l = inside() ? lightAt(p.x, -p.z, p.y) : OPEN, want = day.exposure(l) * (1 + 0.16 * clamp(1.2 - 2.4 * l.V, 0, 1)) * (1 - 0.12 * S.tones.clay), ex = S.exposure || want; S.exposure = Math.abs(want - ex) < 0.002 ? want : ex + (want - ex) * (1 - Math.exp(-dt * (S.fresh ? 60 : 2.6))); if (S.exposure !== want) busy = true; S.fresh = false; renderer.toneMappingExposure = S.exposure; U.uIn.value = inside() ? clamp(1.25 - l.V * 3, 0, 1) : 0; paper();
-    scene.fog.near = rig.dist + 45; scene.fog.far = rig.dist + 230; day.u.C.value.copy(rig.cam.position); day.u.C.value.x -= 10.75; day.u.C.value.z += 9.5; day.u.F.value.set(Math.max(0.3, rig.cam.position.y), scene.fog.near, scene.fog.far); return busy;
+    const p = walker.pos, l = inside() ? lightAt(p.x, -p.z, p.y) : OPEN, want = day.exposure(l) * (1 + 0.16 * clamp(1.2 - 2.4 * l.V, 0, 1)) * (1 - 0.12 * S.tones.clay), ex = S.exposure || want; S.exposure = Math.abs(want - ex) < 0.002 ? want : ex + (want - ex) * (1 - Math.exp(-dt * (S.fresh ? 60 : 2.6))); if (S.exposure !== want) busy = true; S.fresh = false; V.exposure = S.exposure; V.inside = inside() ? clamp(1.25 - l.V * 3, 0, 1) : 0; paper();
+    V.fog = [rig.dist + 45, rig.dist + 230]; V.F = Math.max(0.3, rig.cam.position.y); return busy;
   }
   function draw(dt) {
-    const l = place(); renderer.info.reset(); renderer.render(scene, rig.cam); if (!$('tags').hidden) overlay.update(rig.cam, W, H);
+    const l = place(); renderer.render(); if (!$('tags').hidden) overlay.update(rig.cam, W, H);
     const lv = map.level, fov = 2 * Math.atan(Math.tan((rig.lens * Math.PI) / 360) * rig.aspect), more = map.draw(S.mode === 'plan' ? null : { x: walker.pos.x, y: -walker.pos.z, yaw: S.yaw, fov, level: l }, dt); if (map.level !== lv) ui(); return more;
   }
-  const measure = () => { W = innerWidth; H = innerHeight; renderer.setSize(W, H, false); rig.resize(W, H); map.resize(); if (!inside()) { room(); rig.goal.H = rig.home(S.mode).H; } wake(3); }; addEventListener('resize', measure); addEventListener('orientationchange', () => setTimeout(measure, 250));
+  const fit = (r = ratio) => { const w = Math.round(W * r), h = Math.round(H * r), c = view.canvas; if (c.width !== w || c.height !== h) { c.width = w; c.height = h; } };
+  // Standing still there is time: the screen's own sharpness, and sixteen shifted pictures added up. Then nothing more is drawn.
+  let idle = 0, spent = 0; function rest(dt) { if (++idle < 8 || idle >= 8 + STILL || window.villa.hold) return; if (idle === 8) { spent = 0; if ((navigator.deviceMemory ?? 4) >= 6) fit(Math.max(ratio, Math.min(devicePixelRatio, 3, Math.sqrt(3.6e6 / (W * H))))); } else spent += dt; if (spent > 3 || renderer.render(idle - 7) === false) idle = 99; }
+  const measure = () => { W = innerWidth; H = innerHeight; fit(); rig.resize(W, H); map.resize(); if (!inside()) { room(); rig.goal.H = rig.home(S.mode).H; } wake(3); }; addEventListener('resize', measure); addEventListener('orientationchange', () => setTimeout(measure, 250));
   function tick(now) {
-    requestAnimationFrame(tick); const dt = Math.min(0.1, (now - last) / 1000 || 0.016); last = now; const busy = step(dt); if (busy) wake(1); if (need <= 0) { streak = 0; return; } need--; if (draw(dt)) wake(1);
+    requestAnimationFrame(tick); const dt = Math.min(0.1, (now - last) / 1000 || 0.016); last = now; const busy = step(dt); if (busy) wake(1); if (need <= 0) { streak = 0; return rest(dt); } need--; if (idle) { idle = 0; fit(); } if (draw(dt)) wake(1);
     // if a phone cannot hold the pace, give up a little sharpness, never the frame rate
-    if (window.villa.hold) return; if (streak++ > 12) { slow = slow * 0.95 + dt * 0.05; if (streak > 70 && slow > 1 / 48 && ratio > 1.2) { ratio = Math.max(1.2, ratio * 0.86); renderer.setPixelRatio(ratio); renderer.setSize(W, H, false); streak = 0; slow = 0; } } else slow = 1 / 60;
+    if (window.villa.hold) return; if (streak++ > 12) { slow = slow * 0.95 + dt * 0.05; if (streak > 70 && slow > 1 / 48 && ratio > 1.2) { ratio = Math.max(1.2, ratio * 0.86); fit(); streak = 0; slow = 0; } } else slow = 1 / 60;
   }
 
   // ---- go -------------------------------------------------------------------------------------
-  Object.assign(S, { goalTones: { open: 0, clay: 0, mute: 0 } }); window.villa = { S, plan, model, walker, tour, rig, day, nav, world, renderer, scene, section, baked, setMode, setSun, suns, go, hop, play, step, draw, wake, dress, ui, hold: false, info: () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, textures: renderer.info.memory.textures, ratio }) };
-  measure(); setSun(suns[2].az, suns[2].el); dress(); ui(); step(0); await renderer.compileAsync(scene, rig.cam).catch(() => {}); draw(1); bar(1); villa.ms = Math.round(performance.now() - t0);
+  Object.assign(S, { goalTones: { open: 0, clay: 0, mute: 0 } }); window.villa = { S, plan, house, walker, tour, rig, day, nav, world, renderer, view, section, setMode, setSun, suns, go, hop, play, step, draw, wake, dress, ui, hold: false, info: () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, surface: view.size, ratio }) };
+  measure(); setSun(suns[2].az, suns[2].el); dress(); ui(); step(0); draw(1); bar(1); villa.ms = Math.round(performance.now() - t0);
   $('load').classList.add('off'); setTimeout(() => $('load').remove(), 700); requestAnimationFrame(tick); hint(touch ? 'Left thumb walks. Right thumb looks.' : 'W A S D to walk. Drag to look.', 9000);
   // in idle moments: get the cut-open shaders and the route cells ready, a few milliseconds at a time
-  renderer.domElement.addEventListener('webglcontextrestored', () => { setSun(day.az, day.el); wake(5); });
-  setTimeout(async () => { if (cutNow === null) { section.set(20); await renderer.compileAsync(scene, rig.cam).catch(() => {}); if (cutNow === null) section.set(null); wake(); } const warm = nav.warm(walker.pos); (function more() { if (need <= 0) { const t = performance.now(); while (performance.now() - t < 5) if (warm.next().done) return; } setTimeout(more, 40); })(); }, 1500);
+  // a phone may take the graphics chip away while the page is in the background: give everything back when it returns
+  view.canvas.addEventListener('webglcontextlost', (e) => e.preventDefault());
+  view.canvas.addEventListener('webglcontextrestored', async () => { const h = await openHouse(data); view.h = { ...house, ...h }; view.build(); for (const _ of view.surfaces()); view.lines(view.gridData); view.pictures(await h.pics); setSun(day.az, day.el); wake(5); });
+  setTimeout(() => { view.warm(); const warm = nav.warm(walker.pos); (function more() { if (need <= 0) { const t = performance.now(); while (performance.now() - t < 5) if (warm.next().done) return; } setTimeout(more, 40); })(); }, 1500);
 }
 start().catch((e) => { fail(`The model could not start: ${e.message}`); throw e; });

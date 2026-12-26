@@ -1,7 +1,8 @@
 // Builds the whole villa from the blueprint. Pure geometry: runs the same in the browser and in Node.
 // Four outputs per solid: what you see (finely divided, buried faces left out), what a section plane caps
 // (closed and coarse), what you bump into, and the 2D linework for the minimap.
-import { BoxGeometry, BufferGeometry, CylinderGeometry, Float32BufferAttribute, SphereGeometry } from 'three';
+import { BoxGeometry, CylinderGeometry, SphereGeometry } from 'three';
+import { treeGeometry } from './tree.js';
 import { Mesher, circle, rectPts, stitch } from './mesher.js';
 
 const DEG = Math.PI / 180;
@@ -14,13 +15,15 @@ export const FLOOR_MATERIAL = {
 };
 const LIT = new Set(['wall', 'slab', 'finish', 'ramp', 'apron', 'fixture']); // roles divided finely enough to hold a light gradient
 
-export function buildModel(plan) {
+// cells: divide faces so that light can be stored at their corners. 'joints': divide them only where another wall touches, so that the
+// strip hidden in the joint can be left out; used when the light sits in a picture of its own.
+export function buildModel(plan, { cells = true } = {}) {
   const walls = []; // boxes of every straight wall, recorded in a first pass, then used as hard light boundaries
-  build(plan, walls, true);
-  return build(plan, walls, false);
+  if (cells) build(plan, walls, true);
+  return build(plan, walls, false, cells);
 }
 
-function build(plan, wallBoxes, dry) {
+function build(plan, wallBoxes, dry, cells = false) {
   const { rooms, Z, T, fp, skin, ceil, landing, lower, upper, ext, stair, sky, colR, wallT: WALL, railH: RAIL_H, well } = plan;
   const spine = lower.x1, core = { x0: lower.x0, x1: upper.x1, y0: lower.y0, y1: lower.y1 }, stepBack = Math.min(...well.filter((p) => p[0] < lower.x1 - 0.01).map((p) => p[1])); // y where the floor over the lower leg stops
 
@@ -30,13 +33,13 @@ function build(plan, wallBoxes, dry) {
     for (const w of wallBoxes) { if ([0, 1, 2].every((a) => w[a] <= box[a][1] + 0.02 && w[a + 3] >= box[a][0] - 0.02)) for (const v of [w[k], w[k + 3]]) if (v > lo + 0.01 && v < hi - 0.01) hard.add(Math.round(v * 1e4) / 1e4); }
     if (k === 2) for (const v of [Z.GF, ceil.GF, Z.F1, ceil.F1, Z.RF]) if (v > lo + 0.006 && v < hi - 0.006) hard.add(v);
     const flat = box[2][1] - box[2][0] < 0.01, outer = (flat && box[2][0] > Z.RF - 0.03) || box.some((b, a) => a < 2 && b[1] - b[0] < 1e-6 && (b[0] <= 0 || b[0] >= (a ? fp.y1 : fp.x1)));
-    const step = outer ? OPEN_CELL : CELL;
+    const step = cells === 'joints' ? 1e3 : outer ? OPEN_CELL : CELL; // 'joints': divided only where another wall touches
     const h = [lo, ...[...hard].sort((a, b) => a - b), hi], out = [];
     for (let j = 0; j + 1 < h.length; j++) { const n = Math.max(1, Math.ceil((h[j + 1] - h[j]) / step)); for (let i = 0; i < n; i++) out.push([h[j] + ((h[j + 1] - h[j]) * i) / n, i === 0 && j > 0]); }
     out.push([hi, false]); return out;
   };
   const parts = {};
-  const m = (mat, role) => (parts[`${mat}|${role}`] ??= new Mesher(!dry && LIT.has(role) ? cuts : null));
+  const m = (mat, role) => (parts[`${mat}|${role}`] ??= new Mesher(cells && LIT.has(role) ? cuts : null));
   const col = new Mesher(), cap = new Mesher();
   const inst = { columns: [], mullions: [], edgePosts: [], posts: [], trees: [], lamps: plan.lamps };
   const L2 = () => ({ walls: [], glass: [], columns: [], voids: [], ramps: [] });
@@ -351,25 +354,4 @@ function build(plan, wallBoxes, dry) {
     unit: { box: new BoxGeometry(1, 1, 1), cylinder: new CylinderGeometry(1, 1, 1, 24, 6, true), post: new CylinderGeometry(1, 1, 1, 6, 1, true), globe: new SphereGeometry(1, 14, 10), tree: treeGeometry() },
     stats: { triangles: names.reduce((s, k) => s + parts[k].triangles, 0), vertices: names.reduce((s, k) => s + parts[k].p.length / 3, 0), colliderTriangles: col.triangles, capTriangles: cap.triangles, parts: names },
   };
-}
-
-// Tree: tapered trunk plus a crown of small leaf cards (alpha-tested). Returned as two geometries, both instanced.
-function treeGeometry() {
-  let s = 11; const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
-  const trunk = new CylinderGeometry(0.1, 0.2, 4.2, 7, 1, true); trunk.translate(0, 2.1, 0);
-  const p = [], n = [], uv = [], idx = [];
-  // seven overlapping leaf masses round a leaning trunk give the crown an uneven outline
-  const lobes = Array.from({ length: 7 }, (_, k) => { const a = (k / 7) * 6.283 + rnd(), h = k / 6; return [Math.cos(a) * (1.7 - h) * 0.95, 4.1 + h * 3.9 + rnd() * 0.5, Math.sin(a) * (1.7 - h) * 0.95, 1.75 - h * 0.55 + rnd() * 0.3]; });
-  for (let k = 0; k < 126; k++) {
-    const L = lobes[k % 7], u = rnd() * 2 - 1, a = rnd() * 6.283, r = 0.5 + 0.5 * Math.cbrt(rnd()), q = Math.sqrt(1 - u * u), e = [q * Math.cos(a), u, q * Math.sin(a)], c = [L[0] + e[0] * r * L[3], L[1] + e[1] * r * L[3], L[2] + e[2] * r * L[3]];
-    let d = [c[0] * 0.5 + e[0], (c[1] - 5.6) * 0.45 + e[1] * 0.8, c[2] * 0.5 + e[2]]; const dl = Math.hypot(...d) || 1; d = d.map((v) => v / dl);
-    const t = [rnd() - 0.5, rnd() - 0.5, rnd() - 0.5], l = Math.hypot(...t), T = t.map((v) => v / l);
-    let B = [d[1] * T[2] - d[2] * T[1], d[2] * T[0] - d[0] * T[2], d[0] * T[1] - d[1] * T[0]]; const lb = Math.hypot(...B) || 1; B = B.map((v) => v / lb);
-    const size = 0.75 + rnd() * 0.55, base = p.length / 3;
-    for (const [i, j] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { p.push(...c.map((v, m) => v + size * (i * T[m] + j * B[m]))); n.push(...d); uv.push((i + 1) / 2, (j + 1) / 2); }
-    idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
-  }
-  const crown = new BufferGeometry();
-  crown.setAttribute('position', new Float32BufferAttribute(p, 3)); crown.setAttribute('normal', new Float32BufferAttribute(n, 3)); crown.setAttribute('uv', new Float32BufferAttribute(uv, 2)); crown.setIndex(idx);
-  return { trunk, crown };
 }
