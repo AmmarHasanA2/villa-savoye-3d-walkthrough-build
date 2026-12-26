@@ -143,10 +143,10 @@ async function start() {
   }
   const fit = (r = ratio) => { const w = Math.round(W * r), h = Math.round(H * r), c = view.canvas; if (c.width !== w || c.height !== h) { c.width = w; c.height = h; } };
   // Standing still there is time: the screen's own sharpness, and sixteen shifted pictures added up. Then nothing more is drawn.
-  let idle = 0, spent = 0; function rest(dt) { if (++idle < 8 || idle >= 8 + STILL || window.villa.hold) return; if (idle === 8) { spent = 0; if ((navigator.deviceMemory ?? 4) >= 6) fit(Math.max(ratio, Math.min(devicePixelRatio, 3, Math.sqrt(3.6e6 / (W * H))))); } else spent += dt; if (spent > 3 || renderer.render(idle - 7) === false) idle = 99; }
+  let idle = 0, began = 0; function rest() { if (++idle < 8 || idle >= 8 + STILL || window.villa.hold) return; if (idle === 8) { began = performance.now(); if ((navigator.deviceMemory ?? 4) >= 6) fit(Math.max(ratio, Math.min(devicePixelRatio, 3, Math.sqrt(3.6e6 / (W * H))))); } /* a slow device stops after 3 s with the frames it has */ if (performance.now() - began > 3000 || renderer.render(idle - 7) === false) idle = 99; }
   const measure = () => { W = innerWidth; H = innerHeight; fit(); rig.resize(W, H); map.resize(); if (!inside()) { room(); rig.goal.H = rig.home(S.mode).H; } wake(3); }; addEventListener('resize', measure); addEventListener('orientationchange', () => setTimeout(measure, 250));
   function tick(now) {
-    requestAnimationFrame(tick); const dt = Math.min(0.1, (now - last) / 1000 || 0.016); last = now; const busy = step(dt); if (busy) wake(1); if (need <= 0) { streak = 0; return rest(dt); } need--; if (idle) { idle = 0; fit(); } if (draw(dt)) wake(1);
+    requestAnimationFrame(tick); const dt = Math.min(0.1, (now - last) / 1000 || 0.016); last = now; const busy = step(dt); if (busy) wake(1); if (need <= 0) { streak = 0; return rest(); } need--; if (idle) { idle = 0; fit(); } if (draw(dt)) wake(1);
     // if a phone cannot hold the pace, give up a little sharpness, never the frame rate
     if (window.villa.hold) return; if (streak++ > 12) { slow = slow * 0.95 + dt * 0.05; if (streak > 70 && slow > 1 / 48 && ratio > 1.2) { ratio = Math.max(1.2, ratio * 0.86); fit(); streak = 0; slow = 0; } } else slow = 1 / 60;
   }
