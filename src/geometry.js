@@ -4,6 +4,7 @@
 import { BoxGeometry, CylinderGeometry, SphereGeometry } from 'three';
 import { treeGeometry } from './tree.js';
 import { Mesher, circle, rectPts, stitch } from './mesher.js';
+import { channel, furnish, paint } from './furniture.js';
 
 const DEG = Math.PI / 180;
 const FIN = 0.02; // floor finish thickness, taken out of the slab so finished levels stay exactly on the JSON elevations
@@ -348,10 +349,20 @@ function build(plan, wallBoxes, dry, cells = false) {
   if (site.perimeter_trees) { let s = 7; const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647); const n = 84; for (let k = 0; k < n; k++) { const a = ((k + rnd() * 0.8) / n) * 2 * Math.PI, r = R - 2 - rnd() * 10; inst.trees.push({ x: cx + r * Math.cos(a), y: cy + r * Math.sin(a), s: 0.75 + rnd() ** 1.5 * 0.85, rot: rnd() * 6.28 }); } }
   if (dry) return null;
 
-  const names = Object.keys(parts).sort(); stitch(names.map((k) => parts[k])); const geometries = Object.fromEntries(names.map((k) => [k, parts[k].geometry()]));
+  stitch(Object.keys(parts).sort().map((k) => parts[k])); colour(parts, paint(plan));
+  const home = furnish((mat, role, group) => (parts[`${mat}|${role}|${group}`] ??= new Mesher()), col, plan); lines['1F'].things = home.outlines;
+  const names = Object.keys(parts).sort(), geometries = Object.fromEntries(names.map((k) => [k, parts[k].geometry()]));
   return {
-    geometries, instances: inst, collider: col.geometry(), caps: cap.geometry(), lines, passages,
+    geometries, instances: inst, collider: col.geometry(), caps: cap.geometry(), lines, passages, things: home.things,
     unit: { box: new BoxGeometry(1, 1, 1), cylinder: new CylinderGeometry(1, 1, 1, 24, 6, true), post: new CylinderGeometry(1, 1, 1, 6, 1, true), globe: new SphereGeometry(1, 14, 10), tree: treeGeometry() },
     stats: { triangles: names.reduce((s, k) => s + parts[k].triangles, 0), vertices: names.reduce((s, k) => s + parts[k].p.length / 3, 0), colliderTriangles: col.triangles, capTriangles: cap.triangles, parts: names },
   };
+}
+
+// Gives painted walls their own finish: every triangle of white wall is asked where it lies and which way it looks.
+function colour(parts, rule) {
+  const from = parts['stucco|wall'], keep = new Mesher(), to = { null: keep }, at = {}; for (let t = 0; t < from.i.length; t += 3) {
+    const v = [0, 1, 2].map((k) => from.i[t + k]), c = [0, 1, 2].map((k) => (from.p[3 * v[0] + k] + from.p[3 * v[1] + k] + from.p[3 * v[2] + k]) / 3), n = [0, 1, 2].map((k) => from.n[3 * v[0] + k]), mat = rule([c[0], -c[2], c[1]], [n[0], -n[2], n[1]]), g = (to[mat] ??= new Mesher()), map = (at[mat] ??= new Map());
+    for (const q of v) { let i = map.get(q); if (i === undefined) { map.set(q, (i = g.p.length / 3)); g.p.push(...from.p.slice(3 * q, 3 * q + 3)); g.n.push(...from.n.slice(3 * q, 3 * q + 3)); g.uv.push(from.uv[2 * q], from.uv[2 * q + 1]); } g.i.push(i); } }
+  for (const k in to) parts[`${k === 'null' ? 'stucco' : k}|wall`] = to[k];
 }

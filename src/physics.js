@@ -14,6 +14,8 @@ export class World {
   // Surface under a point: looks from `up` above y down to `down` below it.
   ground(x, y, z, up = this.step + 0.05, down = 60) { ray.origin.set(x, y + up, z); ray.direction.copy(DOWN); return this.bvh.raycastFirst(ray, DoubleSide, 0, up + down); }
   capsule(x, y, z, R) { const r = Math.min(R, 0.4); seg.start.set(x, y + this.step + r, z); seg.end.set(x, y + this.P.body_height_m - r, z); box.makeEmpty().expandByPoint(seg.start).expandByPoint(seg.end).expandByScalar(R); }
+  // how far a straight look goes before it meets something solid, or null
+  first(from, dir, far) { ray.origin.copy(from); ray.direction.copy(dir); return this.bvh.raycastFirst(ray, DoubleSide, 0, far)?.distance ?? null; }
   free(x, y, z, R = this.R) { this.capsule(x, y, z, R); return !this.bvh.shapecast({ intersectsBounds: (q) => q.intersectsBox(box), intersectsTriangle: (t) => t.closestPointToSegment(seg, a, b) < R - 1e-3 }); }
   // Moves p sideways until the capsule touches nothing. Returns the deepest overlap that is left.
   resolve(p) {

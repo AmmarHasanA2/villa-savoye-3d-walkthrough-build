@@ -25,11 +25,13 @@ const KEYS = [
   [4, [0.12, 0.2, 0.37], [0.66, 0.52, 0.4], [1.2, 0.62, 0.26]], [11, [0.17, 0.29, 0.53], [0.8, 0.75, 0.66], [1.1, 0.78, 0.44]], [25, [0.2, 0.35, 0.66], [0.8, 0.87, 0.93], [0.8, 0.72, 0.58]], [65, [0.2, 0.37, 0.74], [0.76, 0.87, 0.98], [0.7, 0.68, 0.62]]];
 function skyAt(el) { let k = 0; while (k < KEYS.length - 2 && KEYS[k + 1][0] < el) k++; const a = KEYS[k], b = KEYS[k + 1], t = clamp((el - a[0]) / (b[0] - a[0]), 0, 1); return [1, 2, 3].map((c) => a[c].map((v, i) => v + (b[c][i] - v) * t)); }
 
+// Every lamp switch: what it throws on the room, and how bright the lamp itself looks. Filament bulbs of the time are yellower than today's.
+const BULB = { always: [[1.25, 1.09, 0.88], [3.4, 2.9, 2.2]], evening: [[2.3, 2.02, 1.66], [3.4, 2.9, 2.2]], salon: [[2.3, 1.93, 1.46], [3.4, 2.8, 2]], floor: [[2.5, 1.86, 1.18], [0.85, 0.62, 0.36]], desk: [[2.4, 1.86, 1.25], [1.1, 0.84, 0.52]], kitchen: [[2.3, 2.02, 1.66], [3.4, 2.9, 2.2]], fire: [[3.1, 1.3, 0.42], [2.2, 0.5, 0.06]], bed: [[2.3, 1.93, 1.46], [1.6, 1.24, 0.8]], bath: [[2.3, 2.02, 1.66], [3.4, 2.9, 2.2]] };
 const CALM = 0.42; // how much of the sky's colour reaches the walls: the eye discounts part of the blue in shade
 const lum = (c) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2], calm = (c) => c.map((v) => lum(c) + (v - lum(c)) * CALM), HALF = new Matrix4().set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1);
 
 export class Daylight {
-  constructor(plan) { this.fp = plan.fp; this.centre = new Vector3(10.75, 2, -9.5); this.box = [plan.fp.x0 - 0.1, plan.fp.x1 + 0.1, -0.15, plan.Z.RF + plan.windbreak.height_m + 0.1, -plan.fp.y1 - 0.1, -plan.fp.y0 + 0.1]; this.cam = new OrthographicCamera(); this.tone = [1, 1, 1]; }
+  constructor(plan, ch) { this.ch = ch; this.hand = {}; /* switches a visitor has touched: name -> 0 or 1. All others follow the dusk */ this.dusk = 0; this.switches(); this.fp = plan.fp; this.centre = new Vector3(10.75, 2, -9.5); this.box = [plan.fp.x0 - 0.1, plan.fp.x1 + 0.1, -0.15, plan.Z.RF + plan.windbreak.height_m + 0.1, -plan.fp.y1 - 0.1, -plan.fp.y0 + 0.1]; this.cam = new OrthographicCamera(); this.tone = [1, 1, 1]; }
   // az clockwise from north, el above the horizon, degrees
   set(az, el) {
     this.az = az; this.el = el; const a = az * RAD, e = el * RAD, D = (this.dir = [Math.sin(a) * Math.cos(e), Math.sin(e), -Math.cos(a) * Math.cos(e)]), sun = (this.sun = sunColour(el)), [Z, H, G] = skyAt(el), up = Math.max(0, Math.sin(e));
@@ -41,7 +43,7 @@ export class Daylight {
     const L = [0, 1, 2].map(() => new Float64Array(9)), NY = 32, NF = 48; for (let i = 0; i < NY; i++) for (let j = 0; j < NF; j++) { const y = -1 + (2 * (i + 0.5)) / NY, r = Math.sqrt(1 - y * y), f = (j / NF) * 6.28319, x = r * Math.cos(f), z = r * Math.sin(f), q = calm(y > 0 ? sky(x, y, z) : ground), b = [0.282095, 0.488603 * y, 0.488603 * z, 0.488603 * x, 1.092548 * x * y, 1.092548 * y * z, 0.315392 * (3 * z * z - 1), 1.092548 * x * z, 0.546274 * (x * x - y * y)]; for (let c = 0; c < 3; c++) for (let k = 0; k < 9; k++) L[c][k] += (q[c] * b[k] * 4 * Math.PI) / (NY * NF); }
     this.sh = new Float32Array(48); L.forEach((l, c) => { const [p, q, r, s, t] = [0.429043, 0.511664, 0.743125, 0.886227, 0.247708]; this.sh.set([p * l[8], p * l[4], p * l[7], q * l[3], p * l[4], -p * l[8], p * l[5], q * l[1], p * l[7], p * l[5], r * l[6], q * l[2], q * l[3], q * l[1], q * l[2], s * l[0] - t * l[6]], c * 16); });
     { const W = [0.2126, 0.7152, 0.0722], s = this.sh, sum = (k) => W.reduce((a, w, c) => a + w * s[c * 16 + k], 0), m = sum(15) || 1; this.lean = [12, 13, 14].map((k) => (2 * sum(k)) / m); } // how much more light a face gets as it tilts, for small tilts
-    const lamp = (this.lamp = smooth(5, -2, el)); this.lampA = [1.25, 1.09, 0.88]; this.lampE = [2.3 * lamp, 2.02 * lamp, 1.66 * lamp]; // evening lamps come on as the sun goes down
+    const lamp = smooth(5, -2, el); this.dusk = lamp; this.switches(); // evening lamps come on as the sun goes down
     this.mean = calm(over.map((s, k) => 0.72 * s + 0.28 * ground[k])); this.level = { sky: lum(over), sun: lum(sun) * Math.max(up, 0.22), mean: lum(this.mean.map((v, k) => v + 0.07 * sun[k] * Math.max(up, 0.12))) }; this.fog = H.map((h, k) => h * 0.92 + G[k] * 0.05);
     { // the shadow picture is fitted to the house as the sun sees it; at a low sun that is a flat strip, so none of its pixels are wasted
       const c = this.cam, from = new Vector3(D[0], Math.max(D[1], 0.02), D[2]).normalize().multiplyScalar(90).add(this.centre), B = this.box, q = new Vector3(); c.position.copy(from); c.lookAt(this.centre); c.updateMatrixWorld(); let l = 1e9, r = -1e9, b = 1e9, t = -1e9, n = 1e9, f = -1e9;
@@ -49,6 +51,8 @@ export class Daylight {
       const m = 0.25; Object.assign(c, { left: l - m, right: r + m, bottom: b - m, top: t + m, near: Math.max(1, n - m), far: f + m }); c.updateProjectionMatrix(); const vp = new Matrix4().multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse), range = c.far - c.near; this.shadow = vp.elements; this.lookup = new Matrix4().multiplyMatrices(HALF, vp).elements; this.shade = [1 / (c.right - c.left), 1 / (c.top - c.bottom), range, 0.012 / range];
     }
   }
-  // Exposure for a place that receives light l = { V, B, A, E }: like an eye, it opens in the dark, but not all the way.
-  exposure(l) { const n = this.level, L = l.V * (n.sky + (0.4 * n.sun) / Math.PI) + l.B * n.mean + 0.3 * l.A + 0.36 * l.E * this.lamp; return clamp(0.86 * Math.max(L, 1e-3) ** -0.7, 0.5, 5.5); }
+  // how far each switch is on (0 to 1), and with it the light and the glow of its lamps
+  switches() { this.on = this.ch.map((n) => this.hand[n] ?? (n === 'always' ? 1 : this.dusk)); this.lamps = this.ch.map((n, k) => BULB[n][0].map((v) => v * this.on[k])); this.glow = this.ch.map((n, k) => BULB[n][1].map((v) => v * this.on[k])); }
+  // Exposure for a place that receives daylight V, bounced daylight B and L from each lamp switch: like an eye, it opens in the dark, but not all the way.
+  exposure(l) { const n = this.level, L = l.V * (n.sky + (0.4 * n.sun) / Math.PI) + l.B * n.mean + l.L.reduce((s, v, k) => s + v * this.lamps[k][1], 0) * 0.29; return clamp(0.86 * Math.max(L, 1e-3) ** -0.7, 0.5, 5.5); }
 }

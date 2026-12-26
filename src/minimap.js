@@ -14,6 +14,7 @@ export class Minimap {
     if (id === 'GF') dash.rect(fp.x0, fp.y0, fp.x1 - fp.x0, fp.y1 - fp.y0); // outline of the storey above
     for (const v of L.voids) if (id !== 'GF') poly(dash, v);
     for (const f of L.fixtures ?? []) thin.rect(f.x0, f.y0, f.x1 - f.x0, f.y1 - f.y0);
+    for (const t of L.things ?? []) poly(thin, t); // furniture
     const s = this.plan.stair; for (let k = 0; k < 18; k++) { const a = (k / 18) * 6.2832; thin.moveTo(s.x + 0.12 * Math.cos(a), s.y + 0.12 * Math.sin(a)); thin.lineTo(s.x + (s.r - 0.05) * Math.cos(a), s.y + (s.r - 0.05) * Math.sin(a)); } thin.moveTo(s.x + s.r, s.y); thin.arc(s.x, s.y, s.r, 0, 6.2832);
     for (const r of L.ramps) { thin.rect(r.x0, r.y0, r.x1 - r.x0, r.y1 - r.y0); const x = (r.x0 + r.x1) / 2, up = r.zb > r.za, [a, b] = up ? [r.y0 + 0.6, r.y1 - 0.6] : [r.y1 - 0.6, r.y0 + 0.6], h = Math.sign(b - a) * 0.6; thin.moveTo(x, a); thin.lineTo(x, b); thin.moveTo(x - 0.35, b - h); thin.lineTo(x, b); thin.lineTo(x + 0.35, b - h); } // arrows point uphill
     if (L.landing) thin.rect(L.landing.x0, L.landing.y0, L.landing.x1 - L.landing.x0, L.landing.y1 - L.landing.y0);

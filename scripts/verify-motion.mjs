@@ -30,7 +30,8 @@ if (on('climb')) {
 if (on('fuzz')) {
   let worst = 0, fell = 0, steps = 0, wedged = 0; const levels = new Set(), t0 = performance.now();
   for (let run = 0; run < 60; run++) {
-    const s = plan.stops[run % 7], w = new Walker(world).place(s.pos[0], s.pos[2] - 1.63, -s.pos[1]); let h = rnd() * 6.28, still = 0;
+    // three walks in eight begin on a slope, so that all heights are met whatever the dice say
+    const s = plan.stops[run % 7], w = new Walker(world); if (run % 8 < 5) w.place(s.pos[0], s.pos[2] - 1.63, -s.pos[1]); else { const [r, z0] = [[plan.lower, 0.8], [plan.upper, 2.4], [plan.ext, 4.8]][run % 8 - 5]; w.place((r.x0 + r.x1) / 2, z0, -(r.y0 + r.y1) / 2); } let h = rnd() * 6.28, still = 0;
     for (let k = 0; k < 900; k++) { if (k % 40 === 0) h += (rnd() - 0.5) * 2.4; const dt = [1 / 120, 1 / 60, 1 / 60, 1 / 30, 0.1][Math.floor(rnd() * 5)], v = rnd() < 0.3 ? 4.5 : 2.6, x = w.pos.x, z = w.pos.z; w.step(dt, Math.cos(h) * v, Math.sin(h) * v); steps++;
       const p = w.pos; if (Math.hypot(p.x - x, p.z - z) < 1e-4) { if (++still > 20) { h += 1.7; still = 0; wedged++; } } else still = 0;
       if (!world.free(p.x, p.y, p.z, world.R - 0.02)) worst++; if (p.y < -0.05 || p.y > 6.45 || !Number.isFinite(p.x + p.y + p.z)) fell++; levels.add(Math.round(p.y / 0.8)); }

@@ -3,7 +3,7 @@ import data from './house.data.js';
 import { readPlan, roomAt } from './blueprint.js';
 import { openHouse } from './house.js';
 import { View } from './view.js';
-import { Daylight, presets } from './daylight.js';
+import { Daylight, presets, solar } from './daylight.js';
 import { Walker, World } from './physics.js';
 import { Glide, Nav } from './nav.js';
 import { buildTour, tourAt } from './tour.js';
@@ -11,6 +11,9 @@ import { Rig } from './rig.js';
 import { Input } from './input.js';
 import { Minimap } from './minimap.js';
 import { Overlay } from './overlay.js';
+import { Home } from './home.js';
+import { Sound } from './sound.js';
+import { Vector3 } from 'three';
 
 const $ = (id) => document.getElementById(id), pause = () => new Promise((r) => setTimeout(r)), wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a)), clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const LEVEL = { GF: 'Ground floor', '1F': 'First floor', RF: 'Roof' }, touch = matchMedia('(pointer: coarse)').matches, calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -19,7 +22,7 @@ const fail = (t) => { document.querySelector('#load span').textContent = t; docu
 
 async function start() {
   const t0 = performance.now(), plan = readPlan(blueprint), house = await openHouse(data); let view; try { view = new View($('view'), house, touch); } catch { return fail('This browser cannot show 3D graphics (WebGL 2 is missing or switched off).'); } bar(0.2); await pause();
-  const full = Math.min(window.devicePixelRatio, 2), STILL = 16, V = view.set, day = new Daylight(plan), rig = new Rig(plan.player.eye_height_m), overlay = new Overlay(view, $('tags'), plan), section = { on: false, plane: { constant: 100 }, set(z) { const on = z !== null; if (on !== this.on || (on && z !== this.plane.constant)) view.dirty = true; this.on = on; if (on) this.plane.constant = z; V.cut = z; } }; let ratio = full;
+  const full = Math.min(window.devicePixelRatio, 2), STILL = 16, V = view.set, day = new Daylight(plan, house.ch), rig = new Rig(plan.player.eye_height_m), overlay = new Overlay(view, $('tags'), plan), section = { on: false, plane: { constant: 100 }, set(z) { const on = z !== null; if (on !== this.on || (on && z !== this.plane.constant)) view.dirty = true; this.on = on; if (on) this.plane.constant = z; V.cut = z; } }; let ratio = full;
   const renderer = { domElement: view.canvas, info: { render: view.stats }, getContext: () => view.gl, render: (k = 0) => (k ? view.still(rig.cam, k) : view.render(rig.cam)) };
   for (const v of view.surfaces()) { bar(0.2 + 0.4 * v); await pause(); } view.pictures(await house.pics); bar(0.7); await pause();
   const world = new World(house.collider, plan), walker = new Walker(world), nav = new Nav(world), tour = buildTour(plan, world), eye = world.eye; bar(0.9); await pause();
@@ -32,14 +35,22 @@ async function start() {
   walker.place(first.pos[0], 0, -first.pos[1]); aim(walker.pos, first.look_at);
 
   // ---- light for the exposure: mean of the baked values near any place, on a half-metre raster ----------
-  const FX = 46, FY = 41, field = [0, 1, 2].map((l) => Float32Array.from(house.field.subarray(l * FX * FY * 5, (l + 1) * FX * FY * 5), (v, k) => (k % 5 === 4 ? v : (v / 255) ** 2)));
-  const lightAt = (x, y, h) => { const a = Math.round(x * 2) + 1, b = Math.round(y * 2) + 1, f = field[h < 1.7 ? 0 : h < 4.9 ? 1 : 2], s = [0, 0, 0, 0, 0]; for (let j = b - 3; j <= b + 3; j++) for (let i = a - 3; i <= a + 3; i++) { if (i < 0 || j < 0 || i >= FX || j >= FY) { s[0] += 1; s[4] += 1; continue; } const o = (j * FX + i) * 5; if (!f[o + 4]) continue; for (let c = 0; c < 4; c++) s[c] += f[o + c] / f[o + 4]; s[4]++; } const n = s[4] || 1; return s[4] ? { V: s[0] / n, B: s[1] / n, A: s[2] / n, E: s[3] / n } : { V: 1, B: 0, A: 0, E: 0 }; };
-  const OPEN = { V: 0.85, B: 0.1, A: 0, E: 0 };
+  const FX = 46, FY = 41, NL = house.ch.length, Q = NL + 3, top = [1, 1, ...house.sun.top], field = [0, 1, 2].map((l) => Float32Array.from(house.field.subarray(l * FX * FY * Q, (l + 1) * FX * FY * Q), (v, k) => (k % Q === Q - 1 ? v : (v / 255) ** 2 * top[k % Q])));
+  const DARK = house.ch.map(() => 0), OPEN = { V: 0.85, B: 0.1, L: DARK }, lightAt = (x, y, h) => { const a = Math.round(x * 2) + 1, b = Math.round(y * 2) + 1, f = field[h < 1.7 ? 0 : h < 4.9 ? 1 : 2], s = new Float32Array(Q); for (let j = b - 3; j <= b + 3; j++) for (let i = a - 3; i <= a + 3; i++) { if (i < 0 || j < 0 || i >= FX || j >= FY) { s[0] += 1; s[Q - 1] += 1; continue; } const o = (j * FX + i) * Q; if (!f[o + Q - 1]) continue; for (let c = 0; c < Q; c++) s[c] += f[o + c]; } const n = s[Q - 1]; return n ? { V: s[0] / n, B: s[1] / n, L: DARK.map((_, k) => s[k + 2] / n) } : OPEN; };
 
   // ---- light ----------------------------------------------------------------------------------
-  let skyDue = 0; const setSun = (az, el, final = true) => { day.set(az, el); const now = performance.now(); if (final || now - skyDue > 50) { view.sky(day); skyDue = now; } V.day = Math.min(1, day.level.mean * 1.6); S.sun = suns.find((s) => Math.abs(s.az - az) < 0.6 && Math.abs(s.el - el) < 0.6)?.id; paper(); wake(3); };
+  let skyDue = 0; const setSun = (az, el, final = true) => { home.halt(); home.setSun(az, el); day.set(az, el); const now = performance.now(); if (final || now - skyDue > 50) { view.sky(day); skyDue = now; } V.day = Math.min(1, day.level.mean * 1.6); if (final) mirror(); S.sun = suns.find((s) => Math.abs(s.az - az) < 0.6 && Math.abs(s.el - el) < 0.6)?.id; paper(); wake(3); };
+  // what chrome, glaze and window panes reflect indoors: the living room as seen from its middle
+  const SEE = [3.6, 12.2, 1.45], mirror = (one = -1) => { const l = lightAt(SEE[0], SEE[1], plan.Z.F1 + 0.1), sum = l.B * day.level.mean * Math.PI + l.V * day.level.sky + l.L.reduce((s, v, k) => s + v * day.lamps[k][1], 0); view.reflect([SEE[0], plan.Z.F1 + SEE[2], -SEE[1]], sum, day.exposure(l), one); wake(2); };
   // white background for the study models, matched to the current exposure
-  const paper = () => { V.mute = S.tones.mute ?? 0; const k = 0.86 / Math.max(0.2, S.exposure || 0.6); day.tone = [0.93 * k, 0.915 * k, 0.88 * k]; };
+  const paper = () => { V.mute = S.tones.mute ?? 0; const k = 0.86 / Math.max(0.2, S.exposure || 0.6); V.tone = [0.93 * k, 0.915 * k, 0.88 * k]; };
+  // ---- living in it ---------------------------------------------------------------------------
+  const sound = new Sound(); let face = 0; const home = new Home({ view, day, house, plan, world, walker, sound, S, wake, relight: () => { view.lamps(day); mirror(); }, say: (t, ms) => hint(t, ms), turned: () => { mirror(face = (face + 1) % 6); V.day = Math.min(1, day.level.mean * 1.6); S.sun = null; } });
+  const live = (on) => { if (on === home.live) return; home.halt(); home.live = on; if (!on) { view.sky(day); mirror(); } ui(); wake(3); };
+  // a morning in June, a little after half past five by the sun: in bed, with the light just coming in at the east window
+  const rise = () => { const bed = home.things.find((t) => t.kind === 'lie'); dissolve(); if (S.mode !== 'walk') { S.mode = 'walk'; S.playing = false; S.glide = null; map.follow = true; dress(); } S.sheet = null; home.hour = 5.6; for (const k in day.hand) delete day.hand[k]; const s = solar(plan.bp.project.latitude_deg, home.hour); $('start').hidden = true; setSun(s.az, s.el); walker.place(18.3, Z['1F'], -12.75); home.sit(bed, true); S.fresh = true; live(true); };
+  // what is underfoot, for the sound of steps
+  const RUG = [[2.2, 4.5, 14.4, 17.6], [17.2, 18.35, 11.1, 13.6]], under = () => { const p = walker.pos, y = -p.z, l = p.y < 1.6 ? 'GF' : p.y < 4.8 ? '1F' : 'RF'; if (l === '1F' && RUG.some(([a, b, c, d]) => p.x > a && p.x < b && y > c && y < d)) return 'rug'; const r = roomAt(plan, p.x, y, l); return r ? r.floor ?? '' : l === 'GF' ? (p.x > plan.fp.x0 && p.x < plan.fp.x1 && y > plan.fp.y0 && y < plan.fp.y1 ? 'gravel' : 'grass') : ''; }; let paces = 0;
 
   // ---- study modes ----------------------------------------------------------------------------
   function dress() {
@@ -53,7 +64,7 @@ async function start() {
   function dissolve() { if (!W || $('load')?.isConnected) return; const k = Math.min(1.5, ratio); veil.width = W * k; veil.height = H * k; renderer.render(); vg.drawImage(renderer.domElement, 0, 0, veil.width, veil.height); veil.className = 'on'; requestAnimationFrame(() => requestAnimationFrame(() => { veil.className = 'off'; })); }
   const room = () => { const d = $('dock').getBoundingClientRect(), m = $('map').getBoundingClientRect(), gone = $('ui').classList.contains('gone'), wide = W > H * 1.15; rig.inset(gone || wide ? 0 : m.bottom, gone || !wide ? 0 : W - m.left, gone ? 0 : H - d.top); };
   function setMode(m) {
-    if (m === S.mode && m !== 'tour') { if (!inside()) { room(); rig.outside(m, false); } wake(); return; } const was = inside(), old = S.mode; hint(null);
+    home.seat = null; $('start').hidden = true; if (m === S.mode && m !== 'tour') { if (!inside()) { room(); rig.outside(m, false); } wake(); return; } const was = inside(), old = S.mode; hint(null);
     if (m === 'tour') { if (S.t >= tour.duration - 0.05) S.t = 0; if (old === 'tour') return play(true); if (!was) dissolve(); S.mode = 'tour'; play(true, !was); }
     else { const out = m !== 'walk'; if (was && out) dissolve(); if (!was && !out) { dissolve(); walker.eyeY = walker.pos.y + eye; } if (old === 'tour') S.playing = false; S.glide = null; S.mode = m; }
     S.sheet = m === 'section' || m === 'plan' ? m : null; if (m === 'plan') { S.floor = map.level; map.follow = false; } else map.follow = true;
@@ -66,9 +77,9 @@ async function start() {
   }
   // stop the tour where it is; the visitor can look round and walk on from there
   function halt() { if (S.mode === 'tour' && S.playing) { S.playing = false; S.glide = null; walker.place(walker.pos.x, walker.pos.y, walker.pos.z); S.lookY = S.yaw; S.lookP = S.pitch; ui(); } }
-  function hop(d) { const m = clamp((tourAt(tour, S.t).stop ?? 0) + d, 0, plan.stops.length - 1); dissolve(); S.t = tour.stopT[m] + 0.01; S.glide = S.blend = null; const q = tourAt(tour, S.t); walker.place(q.x, q.y, q.z); S.yaw = S.lookY = q.yaw; S.pitch = S.lookP = q.pitch; ui(); wake(3); }
+  function hop(d) { home.seat = null; const m = clamp((tourAt(tour, S.t).stop ?? 0) + d, 0, plan.stops.length - 1); dissolve(); S.t = tour.stopT[m] + 0.01; S.glide = S.blend = null; const q = tourAt(tour, S.t); walker.place(q.x, q.y, q.z); S.yaw = S.lookY = q.yaw; S.pitch = S.lookP = q.pitch; ui(); wake(3); }
   function go(x, y, level) {
-    const c = nav.nearest(x, Z[level], -y, 16) ?? (level === 'GF' ? { x, y: 0, z: -y } : null); if (!c) return hint('There is no floor at that point on this storey.', 2600);
+    home.stand(); const c = nav.nearest(x, Z[level], -y, 16) ?? (level === 'GF' ? { x, y: 0, z: -y } : null); if (!c) return hint('There is no floor at that point on this storey.', 2600);
     if (!inside()) { dissolve(); S.mode = 'walk'; S.sheet = null; map.follow = true; walker.place(c.x, c.y, c.z); S.lookP = S.pitch = 0; ui(); dress(); return; }
     S.mode = 'walk'; S.playing = false; const from = walker.pos, r = nav.route(from, c); if (!r || calm) { dissolve(); walker.place(c.x, c.y, c.z); } else { S.glide = new Glide(r); S.steer = true; map.goal = { x: c.x, y: -c.z, level }; } map.follow = true; big(false); ui(); wake();
   }
@@ -76,11 +87,11 @@ async function start() {
   // ---- interface ------------------------------------------------------------------------------
   const map = new Minimap($('plan'), plan, house, go), sheet = $('sheet'), PLAY = 'M6.5 4l9 6-9 6z', STOP = 'M7 4.5v11M13 4.5v11', AGAIN = 'M15.5 10a5.5 5.5 0 1 1-1.7-4M15.8 3v3.4h-3.4';
   let hintT = 0; function hint(t, ms = 0) { const e = $('hint'); clearTimeout(hintT); e.hidden = !t; if (t) { e.textContent = t; if (ms) hintT = setTimeout(() => hint(null), ms); } }
-  const big = (on) => { $('map').classList.toggle('big', on); $('grow').setAttribute('aria-pressed', on); map.resize(); wake(); };
+  const big = (on) => { free = null; $('map').classList.toggle('big', on); $('grow').setAttribute('aria-pressed', on); map.resize(); wake(); };
   const range = (id, label, min, max, step, value, text) => `<label>${label}<input type="range" id="${id}" min="${min}" max="${max}" step="${step}" value="${value}"><output>${text}</output></label>`;
   const compass = (a) => ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][Math.round((((a % 360) + 360) % 360) / 45) % 8];
   const SHEETS = {
-    light: () => [`<div class="row">${suns.map((s) => `<button data-sun="${s.id}">${s.name}</button>`).join('')}</div>${range('az', 'Direction', 0, 360, 1, day.az, `${compass(day.az)} ${Math.round(day.az)}°`)}${range('el', 'Height', -8, 64, 0.5, day.el, `${day.el.toFixed(0)}°`)}`],
+    light: () => [`<div class="row">${suns.map((s) => `<button data-sun="${s.id}">${s.name}</button>`).join('')}</div><div class="row"><button data-live="rise">Wake up here</button><button data-live="pass">Let the day pass</button></div>${range('az', 'Direction', 0, 360, 1, day.az, `${compass(day.az)} ${Math.round(day.az)}°`)}${range('el', 'Height', -8, 64, 0.5, day.el, `${day.el.toFixed(0)}°`)}`],
     study: () => [`<div class="row">${[['pbr', 'Materials'], ['clay', 'White clay'], ['rcc', 'Structure']].map(([k, n]) => `<button data-study="${k}">${n}</button>`).join('')}</div>${S.study === 'rcc' ? `<p class="key"><span><i style="background:#a03f2f"></i>Pilotis, ${plan.grid.bay_spacing_m.toFixed(2)} m grid</span><span><i style="background:#a9a49a"></i>Slabs, ${plan.T.toFixed(2)} m</span><span><i style="background:#c79a4b"></i>Ramps and stair</span></p>` : ''}`],
     section: () => [range('cut', 'Cut height', 0.4, 8.6, 0.02, S.cut, `${S.cut.toFixed(2)} m`)],
     plan: () => [`<div class="row">${Object.entries(LEVEL).map(([k, n]) => `<button data-plan="${k}">${n}</button>`).join('')}</div>`],
@@ -88,7 +99,7 @@ async function start() {
   let shown = null, said = -1; function ui() {
     const key = S.sheet && `${S.sheet}${S.sheet === 'study' ? S.study : ''}`; if (key !== shown) { shown = key; sheet.hidden = !S.sheet; if (S.sheet) sheet.innerHTML = SHEETS[S.sheet](); }
     const on = (q, f) => document.querySelectorAll(q).forEach((b) => { const v = f(b.dataset); b.classList.toggle('on', v); b.setAttribute('aria-pressed', v); });
-    on('[data-mode]', (d) => d.mode === S.mode); on('[data-study]', (d) => d.study === S.study); on('[data-sun]', (d) => d.sun === S.sun); on('[data-plan]', (d) => d.plan === S.floor); on('[data-floor]', (d) => d.floor === map.level);
+    on('[data-mode]', (d) => d.mode === S.mode); on('[data-study]', (d) => d.study === S.study); on('[data-sun]', (d) => d.sun === S.sun); on('[data-live]', (d) => d.live === 'pass' && home.live); on('[data-plan]', (d) => d.plan === S.floor); on('[data-floor]', (d) => d.floor === map.level);
     document.querySelectorAll('[data-sheet]').forEach((b) => { b.classList.toggle('on', S.sheet === b.dataset.sheet); b.setAttribute('aria-expanded', S.sheet === b.dataset.sheet); });
     speak(); $('caption').hidden = S.mode !== 'tour'; const done = S.t >= tour.duration - 0.05; $('play').querySelector('path').setAttribute('d', S.playing ? STOP : done ? AGAIN : PLAY); $('play').setAttribute('aria-label', S.playing ? 'Pause tour' : done ? 'Start again' : 'Resume tour');
   }
@@ -100,24 +111,28 @@ async function start() {
   $('modes').onclick = (e) => { const m = e.target.closest('button')?.dataset.mode; if (m) setMode(m); };
   $('tools').onclick = (e) => { const s = e.target.closest('button')?.dataset.sheet; if (s) { S.sheet = S.sheet === s ? (S.mode === 'section' || S.mode === 'plan' ? S.mode : null) : s; hint(null); ui(); } };
   $('floors').onclick = (e) => { const f = e.target.closest('button')?.dataset.floor; if (f) { map.level = f; map.follow = false; if (S.mode === 'plan') S.floor = f; ui(); if (S.mode === 'plan') dress(); wake(); } };
-  sheet.onclick = (e) => { const d = e.target.closest('button')?.dataset; if (!d) return; if (d.sun) { const s = suns.find((q) => q.id === d.sun); setSun(s.az, s.el); $('az').value = s.az; $('el').value = s.el; outs(); ui(); } if (d.study) { S.study = d.study; dress(); ui(); } if (d.plan) { S.floor = map.level = d.plan; dress(); ui(); } };
+  sheet.onclick = (e) => { const d = e.target.closest('button')?.dataset; if (!d) return; if (d.sun) { const s = suns.find((q) => q.id === d.sun); setSun(s.az, s.el); $('az').value = s.az; $('el').value = s.el; outs(); ui(); } if (d.live === 'rise') return rise(); if (d.live) { live(!home.live); outs(); } if (d.study) { S.study = d.study; dress(); ui(); } if (d.plan) { S.floor = map.level = d.plan; dress(); ui(); } };
   const outs = () => { if ($('az')) { $('az').nextElementSibling.textContent = `${compass(day.az)} ${Math.round(day.az)}°`; $('el').nextElementSibling.textContent = `${day.el.toFixed(0)}°`; } };
   const slide = (final) => (e) => { if (e.target.id === 'cut') { S.cut = +e.target.value; e.target.nextElementSibling.textContent = `${S.cut.toFixed(2)} m`; wake(); } else if (/^(az|el)$/.test(e.target.id)) { setSun(+$('az').value, +$('el').value, final); outs(); ui(); } }; sheet.oninput = slide(false); sheet.onchange = slide(true);
   $('play').onclick = () => { if (S.playing) halt(); else { if (S.t >= tour.duration - 0.05) S.t = 0; play(true); } }; $('prev').onclick = () => hop(-1); $('next').onclick = () => hop(1); $('grow').onclick = () => big(!$('map').classList.contains('big'));
+  $('start').onclick = () => { sound.begin(); rise(); };
+  $('sound').onclick = () => { const v = sound.toggle(); $('sound').classList.toggle('on', v); $('sound').setAttribute('aria-pressed', v); }; const chip = $('use'); chip.onclick = () => { if (home.pick) { sound.begin(); home.use(home.pick); } };
+  document.addEventListener('visibilitychange', () => { if (sound.on) sound.ctx?.[document.hidden ? 'suspend' : 'resume'](); });
   const bare = (on) => { $('ui').classList.toggle('gone', on); $('show').hidden = !on; room(); wake(); }; $('hide').onclick = () => bare(true); $('show').onclick = () => bare(false);
 
   const input = new Input($('view'), $('stick'), {
-    first: inside, touch: () => { halt(); if (S.glide) S.steer = false; if ($('map').classList.contains('big')) big(false); wake(); },
+    first: inside, tap: (x, y) => { if (!inside()) return; const c = rig.cam, d = new Vector3((x / W) * 2 - 1, 1 - (y / H) * 2, 0.5).unproject(c).sub(c.position).normalize(), t = home.touch(c.position, d); if (t) home.use(t); }, touch: () => { sound.begin(); halt(); if (S.glide) S.steer = false; if ($('map').classList.contains('big')) big(false); wake(); },
     look: (dx, dy, mouse) => { const k = ((rig.lens * Math.PI) / 180 / Math.min(H, 900)) * (mouse ? 1.5 : 2.1); S.lookY -= dx * k; S.lookP = clamp(S.lookP - dy * k * 0.85, -1.25, 1.25); wake(); },
     orbit: (dx, dy) => { S.mode === 'plan' ? rig.pan(dx, dy, H) : rig.drag(dx, dy, H); wake(); }, pan: (dx, dy) => { rig.pan(dx, dy, H); wake(); }, zoom: (f) => { if (!inside()) { rig.zoom(f); wake(); } },
-    key: (c) => { const m = { Digit1: 'walk', Digit2: 'tour', Digit3: 'orbit', Digit4: 'section', Digit5: 'plan' }[c]; if (m) setMode(m); else if (c === 'KeyH') bare(!$('ui').classList.contains('gone')); else if (c === 'Space' && S.mode === 'tour' && document.activeElement === document.body) $('play').click(); else if (c === 'Escape') { bare(false); big(false); if (S.mode === 'tour') halt(); } wake(); } });
+    key: (c) => { const m = { Digit1: 'walk', Digit2: 'tour', Digit3: 'orbit', Digit4: 'section', Digit5: 'plan' }[c]; if (m) setMode(m); else if (c === 'KeyE') { if (home.pick) { sound.begin(); home.use(home.pick); } } else if (c === 'KeyH') bare(!$('ui').classList.contains('gone')); else if (c === 'Space' && S.mode === 'tour' && document.activeElement === document.body) $('play').click(); else if (c === 'Escape') { bare(false); big(false); if (S.mode === 'tour') halt(); } wake(); } });
 
   // ---- each frame -----------------------------------------------------------------------------
+  const at = new Vector3(), foot = walker.pos.clone(), ahead = new Vector3();
   function step(dt) {
     let busy = false; const mv = input.move();
     if (inside()) {
       const active = Math.hypot(mv.x, mv.y) > 0.01;
-      if (active) { hint(null); if (S.mode === 'tour') { halt(); S.mode = 'walk'; ui(); } if (S.glide) { S.glide = null; map.goal = null; } }
+      if (active) { hint(null); home.stand(); if (S.mode === 'tour') { halt(); S.mode = 'walk'; ui(); } if (S.glide) { S.glide = null; map.goal = null; } }
       if (S.glide) { busy = true; const st = S.glide.update(walker, dt); if (S.steer) { const g = S.glide, q = g.at(g.s + 1.6), dx = q.x - walker.pos.x, dz = q.z - walker.pos.z; if (Math.hypot(dx, dz) > 0.5 && g.length - g.s > 0.9) { S.lookY += wrap(Math.atan2(-dx, -dz) - S.lookY) * (1 - Math.exp(-dt * 3.4)); S.lookP += (Math.atan2(q.y - walker.pos.y, 1.6) * 0.5 - S.lookP) * (1 - Math.exp(-dt * 2.5)); } }
         if (st !== 'going') { const end = S.glide.r[S.glide.r.length - 1]; if (st === 'stuck') { dissolve(); walker.place(end.x, end.y, end.z); } S.glide = null; map.goal = null; if (S.mode === 'tour' && S.playing) S.blend = { from: pose(), t: 0 }; } }
       else if (S.mode === 'tour' && S.playing) {
@@ -127,24 +142,27 @@ async function start() {
         const v = (mv.run ? plan.player.sprint_speed_mps : plan.player.walk_speed_mps), s = Math.sin(S.yaw), c = Math.cos(S.yaw); if (active || walker.speed > 0.01 || !walker.grounded || Math.abs(walker.eyeY - walker.pos.y - eye) > 1e-3) { walker.step(dt, (mv.x * c - mv.y * s) * v, (-mv.x * s - mv.y * c) * v); busy = true; }
       }
       const e = 1 - Math.exp(-dt * 24), a = S.lookY - S.yaw, b = S.lookP - S.pitch; if (Math.abs(a) + Math.abs(b) > 1e-4) { S.yaw += a * e; S.pitch += b * e; busy = true; }
-      rig.first(walker.pos.x, walker.eyeY, walker.pos.z, S.yaw, S.pitch);
+      const e2 = home.eye(at.set(walker.pos.x, walker.eyeY, walker.pos.z), dt); rig.first(e2.x, e2.y, e2.z, S.yaw, S.pitch); if (home.seat && home.sat < 1 || home.back) busy = true;
+      const went = walker.pos.distanceTo(foot); foot.copy(walker.pos); if (went < 0.6) paces += went; if (paces > (mv.run ? 1.05 : 0.72)) { paces = 0; sound.foot(under(), mv.run); }
     } else { if (Math.abs(mv.x) + Math.abs(mv.y) > 0) { rig.pan(-mv.x * dt * 500, mv.y * dt * 500, H); } busy = rig.update(dt) || busy; }
     // where the building is cut
     const goal = S.mode === 'section' ? S.cut : S.mode === 'plan' ? Z[S.floor] + 1.2 : null; if (goal !== null) { cutNow ??= 8.7; const d = goal - cutNow; if (Math.abs(d) > 0.004) { cutNow += d * (1 - Math.exp(-dt * 9)); busy = true; } else if (cutNow !== goal) { cutNow = goal; busy = true; } } else if (cutNow !== null) { if (inside() || cutNow > 8.6) { cutNow = null; dress(); } else { cutNow += (8.8 - cutNow) * (1 - Math.exp(-dt * 7)); busy = true; } }
     section.set(cutNow);
     for (const k of ['open', 'clay', 'mute']) { const g = S.goalTones[k], v = S.tones[k] ?? 0; if (Math.abs(g - v) > 0.003) { S.tones[k] = v + (g - v) * (1 - Math.exp(-dt * 7)); busy = true; } else S.tones[k] = g; } V.open = S.tones.open; V.clay = S.tones.clay;
     // the eye gets used to the light
-    const p = walker.pos, l = inside() ? lightAt(p.x, -p.z, p.y) : OPEN, want = day.exposure(l) * (1 + 0.16 * clamp(1.2 - 2.4 * l.V, 0, 1)) * (1 - 0.12 * S.tones.clay), ex = S.exposure || want; S.exposure = Math.abs(want - ex) < 0.002 ? want : ex + (want - ex) * (1 - Math.exp(-dt * (S.fresh ? 60 : 2.6))); if (S.exposure !== want) busy = true; S.fresh = false; V.exposure = S.exposure; V.inside = inside() ? clamp(1.25 - l.V * 3, 0, 1) : 0; paper();
+    const p = walker.pos, l = inside() ? lightAt(p.x, -p.z, p.y) : OPEN; home.open = l.V; if (home.step(dt, rig.cam.position, inside() && p.y > 1.6 && p.y < 4.8)) busy = true; const want = day.exposure(l) * (1 + 0.16 * clamp(1.2 - 2.4 * l.V, 0, 1)) * (1 - 0.12 * S.tones.clay), ex = S.exposure || want; S.exposure = Math.abs(want - ex) < 0.002 ? want : ex + (want - ex) * (1 - Math.exp(-dt * (S.fresh ? 60 : 2.6))); if (S.exposure !== want) busy = true; S.fresh = false; V.exposure = S.exposure; V.inside = inside() ? clamp(1.25 - l.V * 3, 0, 1) : 0; paper();
     V.fog = [rig.dist + 45, rig.dist + 230]; V.F = Math.max(0.3, rig.cam.position.y); return busy;
   }
+  // the label beside the thing that can be used from here
+  let shownPick = '', free = null; new ResizeObserver(() => { free = null; wake(); }).observe($('dock')); function offer() { const t = S.mode === 'walk' && !S.glide && S.study === 'pbr' ? home.reach(rig.cam.position, rig.cam.getWorldDirection(ahead)) : null; home.pick = t; const w = t ? home.word(t) : ''; if (w !== shownPick) { shownPick = w; chip.hidden = !t; if (t) chip.textContent = w; } if (!t) return; const v = ahead.copy(t.kind === 'door' ? t.mid : t.p); v.y += Math.min(0.22, t.r); v.project(rig.cam); if (!free) { const m = $('map').getBoundingClientRect(), d = $('dock').getBoundingClientRect(), t = $('title').getBoundingClientRect(); free = { m, t, d }; } const w2 = chip.offsetWidth / 2 + 8, x = clamp((v.x * 0.5 + 0.5) * W, w2, W - w2), low = free.d.left - w2 < x && x < free.d.right + w2 ? free.d.top - 10 : H - 10, over = (r) => (x + w2 > r.left && x - w2 < r.right ? r.bottom + 50 : 50); chip.style.transform = `translate(${x.toFixed(0)}px,${clamp((0.5 - v.y * 0.5) * H - 12, Math.min(low, Math.max(over(free.m), over(free.t))), low).toFixed(0)}px) translate(-50%,-100%)`; }
   function draw(dt) {
-    const l = place(); renderer.render(); if (!$('tags').hidden) overlay.update(rig.cam, W, H);
+    if (walker.pos.y > 1) $('start').hidden = true; const l = place(); renderer.render(); offer(); if (!$('tags').hidden) overlay.update(rig.cam, W, H);
     const lv = map.level, fov = 2 * Math.atan(Math.tan((rig.lens * Math.PI) / 360) * rig.aspect), more = map.draw(S.mode === 'plan' ? null : { x: walker.pos.x, y: -walker.pos.z, yaw: S.yaw, fov, level: l }, dt); if (map.level !== lv) ui(); return more;
   }
   const fit = (r = ratio) => { const w = Math.round(W * r), h = Math.round(H * r), c = view.canvas; if (c.width !== w || c.height !== h) { c.width = w; c.height = h; } };
   // Standing still there is time: the screen's own sharpness, and sixteen shifted pictures added up. Then nothing more is drawn.
   let idle = 0, began = 0; function rest() { if (++idle < 8 || idle >= 8 + STILL || window.villa.hold) return; if (idle === 8) { began = performance.now(); if ((navigator.deviceMemory ?? 4) >= 6) fit(Math.max(ratio, Math.min(devicePixelRatio, 3, Math.sqrt(3.6e6 / (W * H))))); } /* a slow device stops after 3 s with the frames it has */ if (performance.now() - began > 3000 || renderer.render(idle - 7) === false) idle = 99; }
-  const measure = () => { W = innerWidth; H = innerHeight; fit(); rig.resize(W, H); map.resize(); if (!inside()) { room(); rig.goal.H = rig.home(S.mode).H; } wake(3); }; addEventListener('resize', measure); addEventListener('orientationchange', () => setTimeout(measure, 250));
+  const measure = () => { free = null; W = innerWidth; H = innerHeight; fit(); rig.resize(W, H); map.resize(); if (!inside()) { room(); rig.goal.H = rig.home(S.mode).H; } wake(3); }; addEventListener('resize', measure); addEventListener('orientationchange', () => setTimeout(measure, 250));
   function tick(now) {
     requestAnimationFrame(tick); const dt = Math.min(0.1, (now - last) / 1000 || 0.016); last = now; const busy = step(dt); if (busy) wake(1); if (need <= 0) { streak = 0; return rest(); } need--; if (idle) { idle = 0; fit(); } if (draw(dt)) wake(1);
     // if a phone cannot hold the pace, give up a little sharpness, never the frame rate
@@ -152,7 +170,7 @@ async function start() {
   }
 
   // ---- go -------------------------------------------------------------------------------------
-  Object.assign(S, { goalTones: { open: 0, clay: 0, mute: 0 } }); window.villa = { S, plan, house, walker, tour, rig, day, nav, world, renderer, view, section, setMode, setSun, suns, go, hop, play, step, draw, wake, dress, ui, hold: false, info: () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, surface: view.size, ratio }) };
+  Object.assign(S, { goalTones: { open: 0, clay: 0, mute: 0 } }); window.villa = { S, plan, house, walker, tour, rig, day, home, sound, live, rise, mirror, nav, world, renderer, view, section, setMode, setSun, suns, go, hop, play, step, draw, wake, dress, ui, hold: false, info: () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, surface: view.size, ratio }) };
   measure(); setSun(suns[2].az, suns[2].el); dress(); ui(); step(0); draw(1); bar(1); villa.ms = Math.round(performance.now() - t0);
   $('load').classList.add('off'); setTimeout(() => $('load').remove(), 700); requestAnimationFrame(tick); hint(touch ? 'Left thumb walks. Right thumb looks.' : 'W A S D to walk. Drag to look.', 9000);
   // in idle moments: get the cut-open shaders and the route cells ready, a few milliseconds at a time

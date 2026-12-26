@@ -125,7 +125,7 @@
       "ramps": [
         { "id": "ramp_1f_to_roof", "description": "Exterior open-air ramp rising across the Hanging Garden Terrace to the Rooftop Solarium", "x0": 9.15, "y0": 5.5, "x1": 10.75, "y1": 16.5, "z_start_m": 3.2, "z_end_m": 6.4, "direction": "south_to_north", "material": "concrete_pavers_grid", "handrail_material": "white_parapet_wall", "parapet_thickness_m": 0.12 }
       ],
-      "ceiling_lights": { "globe_diameter_m": 0.2, "always_on": [], "evening": [[3.1, 8.2], [3.1, 12.0], [3.1, 15.8], [3.1, 2.9], [7.4, 4.4], [14.1, 4.4], [8.4, 1.9], [13.1, 1.9], [18.3, 2.5], [18.0, 7.1], [18.3, 12.0], [18.3, 16.0]] }
+      "ceiling_lights": { "globe_diameter_m": 0.2, "always_on": [], "trough": { "x": 3.1, "y0": 7.2, "y1": 16.8, "below_ceiling_m": 0.35 }, "evening": [[3.1, 2.9], [7.4, 4.4], [14.1, 4.4], [8.4, 1.9], [13.1, 1.9], [18.3, 2.5], [18.0, 7.1], [18.3, 12.0], [18.3, 16.0]] }
     },
     {
       "id": "RF",
@@ -177,6 +177,7 @@
     "perimeter_trees": true
   },
   "revision_log": [
+    { "item": "Salon ceiling lights", "was": "three globes, y 8.2, 12.0, 15.8", "now": "one trough of light along the room, x 3.10, y 7.20-16.80", "why": "The villa has a long gutter-shaped lamp down the middle of the living room." },
     { "item": "Interior ramp legs", "was": "lower leg x 10.75-12.35, upper leg x 9.15-10.75", "now": "swapped", "why": "The exterior ramp sloped against the leg below it and closed the headroom to zero." },
     { "item": "Mid-ramp landing", "was": "none", "now": "9.15, 13.70 to 12.35, 15.45 at z 1.60", "why": "The two legs met on a line with nothing to turn on." },
     { "item": "Staff quarters", "was": "y 1.50-8.50", "now": "y 1.50-3.45", "why": "The foot of the ramp was inside the room. The rest is now the Ramp Hall." },

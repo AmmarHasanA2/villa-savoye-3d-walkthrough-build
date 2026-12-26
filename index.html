@@ -22,7 +22,9 @@
     <button id="grow" aria-label="Enlarge plan" aria-pressed="false"><svg viewBox="0 0 20 20"><path d="M11 3h6v6M17 3l-6 6M9 17H3v-6M3 17l6-6"/></svg></button>
     <div id="floors" class="row" role="group" aria-label="Floor shown"><button data-floor="GF">Ground</button><button data-floor="1F">First</button><button data-floor="RF">Roof</button></div>
   </aside>
+  <button id="use" class="card" hidden></button>
   <div id="dock">
+    <button id="start" class="card">Wake up inside</button>
     <div id="hint" class="card" hidden></div>
     <section id="caption" class="card" hidden>
       <i id="progress"></i><b id="stop"></b>
@@ -32,7 +34,7 @@
     <section id="sheet" class="card" hidden></section>
     <nav id="bar" class="card" aria-label="View">
       <div id="modes" class="row" role="group"><button data-mode="walk">Walk</button><button data-mode="tour">Tour</button><button data-mode="orbit">Orbit</button><button data-mode="section">Section</button><button data-mode="plan">Plan</button></div>
-      <div id="tools" class="row"><button data-sheet="light" aria-expanded="false">Light</button><button data-sheet="study" aria-expanded="false">Study</button><button id="hide">Hide</button></div>
+      <div id="tools" class="row"><button data-sheet="light" aria-expanded="false">Light</button><button data-sheet="study" aria-expanded="false">Study</button><button id="sound" class="on" aria-pressed="true">Sound</button><button id="hide">Hide</button></div>
     </nav>
   </div>
 </div>
