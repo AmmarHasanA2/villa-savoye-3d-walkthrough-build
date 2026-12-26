@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#f6f3ec">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<title>Villa Savoye</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/src/style.css">
+</head>
+<body>
+<canvas id="view" aria-label="Interactive 3D model of the Villa Savoye"></canvas>
+<canvas id="veil" aria-hidden="true"></canvas>
+<div id="tags" aria-hidden="true"></div>
+<div id="stick" aria-hidden="true"><i></i></div>
+<div id="ui">
+  <header id="title" class="card"><b>Villa Savoye</b><span id="room"></span></header>
+  <aside id="map" class="card" aria-label="Floor plan. Tap a place to go there.">
+    <canvas id="plan"></canvas>
+    <button id="grow" aria-label="Enlarge plan" aria-pressed="false"><svg viewBox="0 0 20 20"><path d="M11 3h6v6M17 3l-6 6M9 17H3v-6M3 17l6-6"/></svg></button>
+    <div id="floors" class="row" role="group" aria-label="Floor shown"><button data-floor="GF">Ground</button><button data-floor="1F">First</button><button data-floor="RF">Roof</button></div>
+  </aside>
+  <div id="dock">
+    <div id="hint" class="card" hidden></div>
+    <section id="caption" class="card" hidden>
+      <i id="progress"></i><b id="stop"></b>
+      <div class="row"><button id="prev" aria-label="Previous stop"><svg viewBox="0 0 20 20"><path d="M12.5 4l-6 6 6 6"/></svg></button><button id="play" aria-label="Pause tour"><svg viewBox="0 0 20 20"><path/></svg></button><button id="next" aria-label="Next stop"><svg viewBox="0 0 20 20"><path d="M7.5 4l6 6-6 6"/></svg></button></div>
+      <p id="line"></p>
+    </section>
+    <section id="sheet" class="card" hidden></section>
+    <nav id="bar" class="card" aria-label="View">
+      <div id="modes" class="row" role="group"><button data-mode="walk">Walk</button><button data-mode="tour">Tour</button><button data-mode="orbit">Orbit</button><button data-mode="section">Section</button><button data-mode="plan">Plan</button></div>
+      <div id="tools" class="row"><button data-sheet="light" aria-expanded="false">Light</button><button data-sheet="study" aria-expanded="false">Study</button><button id="hide">Hide</button></div>
+    </nav>
+  </div>
+</div>
+<button id="show" aria-label="Show controls" hidden><svg viewBox="0 0 20 20"><path d="M1.5 10S4.5 4.5 10 4.5 18.5 10 18.5 10 15.5 15.5 10 15.5 1.5 10 1.5 10z"/><circle cx="10" cy="10" r="2.6"/></svg></button>
+<div id="load"><div><b>Villa Savoye</b><span>Le Corbusier and Pierre Jeanneret, Poissy, 1931</span><i><u></u></i></div></div>
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>

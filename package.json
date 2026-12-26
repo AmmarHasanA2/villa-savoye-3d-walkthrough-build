@@ -1,0 +1,25 @@
+{
+  "name": "villa-savoye-walkthrough",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "light": "node scripts/bake-light.mjs",
+    "build": "vite build",
+    "audit": "node scripts/audit-blueprint.mjs",
+    "verify": "for p in mesh walk stair width; do node scripts/verify-model.mjs $p > .verify-$p.log & done; wait; cat .verify-*.log; ! grep -q FAIL .verify-*.log; r=$?; rm -f .verify-*.log; exit $r",
+    "verify:mesh": "node scripts/verify-mesh.mjs",
+    "verify:motion": "for p in climb fuzz routes tour; do node scripts/verify-motion.mjs $p > .m-$p.log & done; wait; cat .m-*.log; ! grep -q FAIL .m-*.log; r=$?; rm -f .m-*.log; exit $r",
+    "verify:materials": "node scripts/verify-materials.mjs",
+    "verify:app": "for p in touch go modes desk layout; do node scripts/verify-app.mjs $p > .a-$p.log & done; wait; cat .a-*.log; ! grep -q FAIL .a-*.log; r=$?; rm -f .a-*.log; exit $r"
+  },
+  "dependencies": {
+    "three": "^0.188.0",
+    "three-mesh-bvh": "^0.10.1"
+  },
+  "devDependencies": {
+    "vite": "^8.4.6",
+    "vite-plugin-singlefile": "^2.3.4"
+  }
+}

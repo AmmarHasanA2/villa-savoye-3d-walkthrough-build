@@ -1,0 +1,139 @@
+{
+  "project": {
+    "name": "Villa Savoye — Architectural Walkthrough Blueprint",
+    "architect": "Le Corbusier & Pierre Jeanneret (1929–1931)",
+    "location": "82 Rue de Villiers, Poissy, France",
+    "units": "meters",
+    "coordinate_system": {
+      "origin": "SW corner of structural envelope [0, 0]",
+      "x_axis": "West (0.0) to East (21.50) — 4 structural bays of 4.75m + 1.25m cantilevers on both ends",
+      "y_axis": "South (0.0) to North (19.00) — 4 structural bays of 4.75m",
+      "z_axis": "Elevation above grade (0.00m)"
+    },
+    "note": "Primary structural grid (4.75m x 4.75m pilotis bays), overall footprint (21.50m x 19.00m), and three-level promenade (ground, main living, rooftop solarium) follow published Villa Savoye architectural measurements. Interior partitions and openings are cleanly snapped to the structural grid with >= 1.0m clear doorway widths for smooth 3D capsule collision."
+  },
+  "player": {
+    "eye_height_m": 1.63,
+    "capsule_radius_m": 0.32,
+    "walk_speed_mps": 2.6,
+    "sprint_speed_mps": 4.5
+  },
+  "structural_grid": {
+    "bay_spacing_m": 4.75,
+    "x_lines": [1.25, 6.00, 10.75, 15.50, 20.25],
+    "y_lines": [0.00, 4.75, 9.50, 14.25, 19.00],
+    "pilotis_diameter_m": 0.30,
+    "slab_thickness_m": 0.28
+  },
+  "levels": [
+    {
+      "id": "GF",
+      "name": "Ground Floor — Pilotis, Curved Foyer & Garage",
+      "elevation_m": 0.00,
+      "ceiling_height_m": 3.20,
+      "footprint": { "x0": 0.0, "y0": 0.0, "x1": 21.50, "y1": 19.00 },
+      "enclosed_core": {
+        "description": "Recessed ground-floor volume tucked inside the outer pilotis ring; curved north glazing follows the 1927 Citroen turning radius.",
+        "north_curved_glazing": { "center": [10.75, 11.50], "radius_m": 7.20, "start_deg": 20, "end_deg": 160, "material": "ribbon_glass_steel" },
+        "main_entry_door": { "x0": 9.85, "y0": 18.40, "x1": 11.65, "y1": 18.65, "clear_width_m": 1.80, "open": true }
+      },
+      "rooms": [
+        { "id": "gf_foyer", "name": "Entrance Hall & Purification Basin", "bounds": [6.00, 9.50, 15.50, 18.50], "floor_material": "pale_terrazzo" },
+        { "id": "gf_garage", "name": "3-Car Curved Garage", "bounds": [1.50, 2.50, 8.50, 14.25], "floor_material": "brushed_concrete" },
+        { "id": "gf_laundry", "name": "Laundry & Service", "bounds": [14.25, 2.50, 19.50, 9.50], "floor_material": "ceramic_tile_white" },
+        { "id": "gf_chauffeur", "name": "Chauffeur & Staff Quarters", "bounds": [8.50, 1.50, 14.25, 8.50], "floor_material": "oak_parquet" }
+      ],
+      "ramps": [
+        {
+          "id": "ramp_gf_to_1f_lower",
+          "description": "Lower leg of central Promenade Architecturale ramp (Ground -> Mid Landing)",
+          "x0": 10.75, "y0": 5.20, "x1": 12.35, "y1": 13.70,
+          "z_start_m": 0.00, "z_end_m": 1.60, "direction": "south_to_north",
+          "material": "pale_terrazzo", "handrail_material": "brushed_steel_pipe"
+        },
+        {
+          "id": "ramp_gf_to_1f_upper",
+          "description": "Upper return leg of central ramp (Mid Landing -> First Floor)",
+          "x0": 9.15, "y0": 5.20, "x1": 10.75, "y1": 13.70,
+          "z_start_m": 1.60, "z_end_m": 3.20, "direction": "north_to_south",
+          "material": "pale_terrazzo", "handrail_material": "brushed_steel_pipe"
+        }
+      ],
+      "spiral_stair": {
+        "center": [13.50, 11.80],
+        "radius_m": 1.35,
+        "z_start_m": 0.00,
+        "z_end_m": 6.40,
+        "material": "white_concrete_treads_steel_rail"
+      }
+    },
+    {
+      "id": "1F",
+      "name": "First Floor — Salon, Hanging Garden Terrace & Suites",
+      "elevation_m": 3.20,
+      "ceiling_height_m": 3.20,
+      "footprint": { "x0": 0.0, "y0": 0.0, "x1": 21.50, "y1": 19.00 },
+      "facade": {
+        "ribbon_windows": [
+          { "side": "north", "x0": 0.60, "x1": 20.90, "y": 19.00, "sill_m": 1.05, "head_m": 2.45 },
+          { "side": "south", "x0": 0.60, "x1": 20.90, "y": 0.00,  "sill_m": 1.05, "head_m": 2.45 },
+          { "side": "west",  "y0": 0.60, "y1": 18.40, "x": 0.00,  "sill_m": 1.05, "head_m": 2.45 },
+          { "side": "east",  "y0": 0.60, "y1": 18.40, "x": 21.50, "sill_m": 1.05, "head_m": 2.45 }
+        ],
+        "terrace_sliding_glass": {
+          "description": "Full-height glazed wall separating the Salon from the open-air Hanging Garden Terrace",
+          "x0": 6.00, "y0": 5.50, "x1": 6.20, "y1": 18.40,
+          "open_sliding_gap": { "y0": 10.00, "y1": 13.50 }
+        }
+      },
+      "rooms": [
+        { "id": "1f_salon", "name": "Main Salon (Living Room)", "bounds": [0.30, 5.50, 6.00, 18.70], "floor_material": "warm_oak_plank" },
+        { "id": "1f_terrace", "name": "Hanging Garden Terrace (Open Air)", "bounds": [6.00, 5.50, 15.50, 18.70], "open_sky": true, "floor_material": "concrete_pavers_grid" },
+        { "id": "1f_kitchen", "name": "Kitchen & Pantry", "bounds": [0.30, 0.30, 6.00, 5.50], "floor_material": "ceramic_tile_white" },
+        { "id": "1f_master", "name": "Master Bedroom Suite", "bounds": [15.50, 9.50, 21.20, 18.70], "floor_material": "warm_oak_plank" },
+        { "id": "1f_master_bath", "name": "Iconic Sunken Bath & Tiled Chaise", "bounds": [15.50, 4.75, 21.20, 9.50], "floor_material": "cobalt_blue_mosaic_tile" },
+        { "id": "1f_guest_bed", "name": "Son & Guest Bedrooms", "bounds": [6.00, 0.30, 15.50, 5.20], "floor_material": "warm_oak_plank" }
+      ],
+      "ramps": [
+        {
+          "id": "ramp_1f_to_roof",
+          "description": "Exterior open-air ramp rising across the Hanging Garden Terrace to the Rooftop Solarium",
+          "x0": 9.15, "y0": 5.50, "x1": 10.75, "y1": 16.50,
+          "z_start_m": 3.20, "z_end_m": 6.40, "direction": "south_to_north",
+          "material": "concrete_pavers_grid", "handrail_material": "white_parapet_wall"
+        }
+      ]
+    },
+    {
+      "id": "RF",
+      "name": "Rooftop Solarium & Sculptural Windbreaks",
+      "elevation_m": 6.40,
+      "ceiling_height_m": 3.00,
+      "open_sky": true,
+      "footprint": { "x0": 0.0, "y0": 0.0, "x1": 21.50, "y1": 19.00 },
+      "parapet_height_m": 1.05,
+      "sculptural_solarium_walls": [
+        { "type": "curved_windbreak", "center": [10.75, 11.20], "radius_m": 5.20, "start_deg": 190, "end_deg": 350, "height_m": 2.90, "color_tint": "off_white_stucco" },
+        { "type": "framed_sky_aperture", "x0": 7.50, "y0": 15.20, "x1": 14.00, "y1": 15.55, "height_m": 2.90, "window_cutout": { "x0": 9.00, "x1": 12.50, "sill_m": 1.10, "head_m": 2.25 } }
+      ],
+      "rooms": [
+        { "id": "rf_solarium", "name": "Curved Solarium Sun Deck", "bounds": [5.50, 6.00, 16.00, 16.00], "floor_material": "concrete_pavers_grid" },
+        { "id": "rf_garden", "name": "Perimeter Roof Garden", "bounds": [0.50, 0.50, 21.00, 18.50], "floor_material": "gravel_and_planter_deck" }
+      ]
+    }
+  ],
+  "guided_promenade_stops": [
+    { "id": "arrival", "level": "GF", "name": "Meadow Arrival & Pilotis", "pos": [10.75, 27.0, 1.63], "look_at": [10.75, 14.0, 3.8] },
+    { "id": "foyer", "level": "GF", "name": "Curved Glass Entry Hall", "pos": [10.75, 16.2, 1.63], "look_at": [10.75, 9.5, 2.0] },
+    { "id": "ramp_climb", "level": "GF", "name": "Ascending the Central Ramp", "pos": [11.55, 9.5, 2.45], "look_at": [10.0, 13.5, 3.4] },
+    { "id": "salon", "level": "1F", "name": "Main Salon & Ribbon Windows", "pos": [3.20, 12.0, 4.83], "look_at": [10.5, 12.0, 4.6] },
+    { "id": "terrace", "level": "1F", "name": "Hanging Garden Terrace", "pos": [12.50, 12.5, 4.83], "look_at": [8.0, 14.0, 5.8] },
+    { "id": "master_bath", "level": "1F", "name": "Cobalt-Tiled Sunken Bath", "pos": [17.80, 7.2, 4.83], "look_at": [19.8, 7.2, 4.1] },
+    { "id": "solarium", "level": "RF", "name": "Rooftop Solarium & Framed View", "pos": [10.75, 10.5, 8.03], "look_at": [10.75, 16.0, 8.1] }
+  ],
+  "site_context": {
+    "meadow_size_m": 120,
+    "gravel_driveway_loop": { "center": [10.75, 14.5], "outer_radius_m": 13.5, "inner_radius_m": 9.8 },
+    "perimeter_trees": true
+  }
+}
