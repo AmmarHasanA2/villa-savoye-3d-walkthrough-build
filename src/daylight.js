@@ -35,7 +35,7 @@ const GREY = [0.93, 1.005, 1.12]; const CALM = 0.42; // how much of the sky's co
 const lum = (c) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2], calm = (c) => c.map((v) => lum(c) + (v - lum(c)) * CALM), HALF = new Matrix4().set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1);
 
 export class Daylight {
-  constructor(plan, ch) { this.ch = ch; this.cloud = 0; /* 0: clear, 1: rain */ this.hand = {}; /* switches a visitor has touched: name -> 0 or 1. All others follow the dusk */ this.dusk = 0; this.switches(); this.fp = plan.fp; this.centre = new Vector3(10.75, 2, -9.5); this.box = [plan.fp.x0 - 0.1, plan.fp.x1 + 0.1, -0.15, plan.Z.RF + plan.windbreak.height_m + 0.1, -plan.fp.y1 - 0.1, -plan.fp.y0 + 0.1]; this.cam = new OrthographicCamera(); this.tone = [1, 1, 1]; }
+  constructor(plan, ch) { this.ch = ch; this.cloud = 0; /* 0: clear, 1: rain */ this.hand = {}; /* switches a visitor has touched: name -> 0 or 1. All others follow the dusk */ this.habit = null; /* while the day passes: what the people of the house have switched off by now, name -> 0 or 1 */ this.dusk = 0; this.switches(); this.fp = plan.fp; this.centre = new Vector3(10.75, 2, -9.5); this.box = [plan.fp.x0 - 0.1, plan.fp.x1 + 0.1, -0.15, plan.Z.RF + plan.windbreak.height_m + 0.1, -plan.fp.y1 - 0.1, -plan.fp.y0 + 0.1]; this.cam = new OrthographicCamera(); this.tone = [1, 1, 1]; }
   // az clockwise from north, el above the horizon, degrees
   set(az, el) {
     this.az = az; this.el = el; const a = az * RAD, e = el * RAD, D = (this.dir = [Math.sin(a) * Math.cos(e), Math.sin(e), -Math.cos(a) * Math.cos(e)]), sun = (this.sun = sunColour(el)), [Z, H, G] = skyAt(el), up = Math.max(0, Math.sin(e)), k = this.cloud;
@@ -57,7 +57,7 @@ export class Daylight {
     }
   }
   // how far each switch is on (0 to 1), and with it the light and the glow of its lamps
-  switches() { this.on = this.ch.map((n) => this.hand[n] ?? (n === 'always' ? 1 : this.dusk)); this.lamps = this.ch.map((n, k) => BULB[n][0].map((v) => v * this.on[k])); this.glow = this.ch.map((n, k) => BULB[n][1].map((v) => v * this.on[k])); }
+  switches() { this.on = this.ch.map((n) => this.hand[n] ?? (n === 'always' ? 1 : this.dusk * (this.habit?.(n) ?? 1))); this.lamps = this.ch.map((n, k) => BULB[n][0].map((v) => v * this.on[k])); this.glow = this.ch.map((n, k) => BULB[n][1].map((v) => v * this.on[k])); }
   // Exposure for a place that receives daylight V, bounced daylight B and L from each lamp switch: like an eye, it opens in the dark, but not all the way.
   exposure(l) { const n = this.level, L = l.V * (n.sky + (0.4 * n.sun) / Math.PI) + l.B * n.mean + l.L.reduce((s, v, k) => s + v * this.lamps[k][1], 0) * 0.29; return clamp(0.86 * Math.max(L, 1e-3) ** -0.7, 0.5, 5.5); }
 }

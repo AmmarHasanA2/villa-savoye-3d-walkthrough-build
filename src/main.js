@@ -48,8 +48,8 @@ async function start() {
   // white background for the study models, matched to the current exposure
   const paper = () => { V.mute = S.tones.mute ?? 0; const k = 0.86 / Math.max(0.2, S.exposure || 0.6); V.tone = [0.93 * k, 0.915 * k, 0.88 * k]; };
   // ---- living in it ---------------------------------------------------------------------------
-  const sound = new Sound(); const home = new Home({ view, day, house, plan, world, walker, sound, S, wake, relight: () => { view.queue('light', view.lightStep({ ...day }, 8)); const q = view.roomStep(...seen()); view.queue('room', (function* () { while (view.jobs.light) yield; yield* q; })()); wake(3); }, say: (t, ms) => hint(t, ms), turned: (still) => { if (!view.jobs.room) view.queue('room', view.roomStep(...seen())); V.day = Math.min(1, day.level.mean * 1.6); if (!still) S.sun = null; } });
-  const live = (on) => { if (on === home.live) return; home.halt(); home.live = on; if (!on) { view.sky({ ...day }); mirror(); } ui(); wake(3); };
+  const sound = new Sound(); const home = new Home({ view, day, house, plan, world, walker, sound, S, wake, calm, relight: () => { view.queue('light', view.lightStep({ ...day }, 8)); const q = view.roomStep(...seen()); view.queue('room', (function* () { while (view.jobs.light) yield; yield* q; })()); wake(3); }, say: (t, ms) => hint(t, ms), turned: (still) => { if (!view.jobs.room) view.queue('room', view.roomStep(...seen())); V.day = Math.min(1, day.level.mean * 1.6); if (!still) { S.sun = null; if (S.sheet === 'light') outs(); } } });
+  const live = (on) => { if (on === home.live) return; home.halt(); home.live = on; if (on) S.sun = null; else { view.sky({ ...day }); mirror(); } ui(); wake(3); };
   // a morning in June, a little after half past five by the sun: in bed, with the light just coming in at the east window
   const rise = () => { const bed = home.things.find((t) => t.kind === 'lie'); dissolve(); if (S.mode !== 'walk') { S.mode = 'walk'; S.playing = false; S.glide = null; map.follow = true; dress(); } S.sheet = null; home.hour = 5.6; for (const k in day.hand) delete day.hand[k]; const s = solar(plan.bp.project.latitude_deg, home.hour); $('start').hidden = true; setSun(s.az, s.el); walker.place(18.3, Z['1F'], -12.75); home.sit(bed, true); S.fresh = true; live(true); };
   // what is underfoot, for the sound of steps
@@ -70,7 +70,7 @@ async function start() {
     home.seat = null; $('start').hidden = true; if (m === S.mode && m !== 'tour') { if (!inside()) { room(); rig.outside(m, false); } wake(); return; } const was = inside(), old = S.mode; hint(null);
     if (m === 'tour') { if (S.t >= tour.duration - 0.05) S.t = 0; if (old === 'tour') return play(true); if (!was) dissolve(); S.mode = 'tour'; play(true, !was); }
     else { const out = m !== 'walk'; if (was && out) dissolve(); if (!was && !out) { dissolve(); walker.eyeY = walker.pos.y + eye; } if (old === 'tour') S.playing = false; S.glide = null; S.mode = m; }
-    S.sheet = m === 'section' || m === 'plan' ? m : null; if (m === 'plan') { S.floor = map.level; map.follow = false; } else map.follow = true;
+    S.sheet = m === 'section' || m === 'plan' ? m : null;  if (m === 'plan') { S.floor = map.level; map.follow = false; } else map.follow = true;
     if (m === 'section' && cutNow === null) cutNow = 8.7; ui(); if (!inside()) { room(); rig.outside(m, was); } dress();
   }
   const pose = () => ({ x: walker.pos.x, y: walker.eyeY - eye, z: walker.pos.z, yaw: S.yaw, pitch: S.pitch });
@@ -90,7 +90,7 @@ async function start() {
   // ---- interface ------------------------------------------------------------------------------
   const map = new Minimap($('plan'), $('me'), plan, house, go), sheet = $('sheet'), PLAY = 'M6.5 4l9 6-9 6z', STOP = 'M7 4.5v11M13 4.5v11', AGAIN = 'M15.5 10a5.5 5.5 0 1 1-1.7-4M15.8 3v3.4h-3.4';
   let hintT = 0; function hint(t, ms = 0) { const e = $('hint'); clearTimeout(hintT); e.hidden = !t; if (t) { e.textContent = t; if (ms) hintT = setTimeout(() => hint(null), ms); } }
-  const big = (on) => { free = null; $('map').classList.toggle('big', on); $('grow').setAttribute('aria-pressed', on); map.resize(); wake(); };
+  const big = (on) => { free = null; $('map').classList.toggle('big', on); $('ui').classList.toggle('plan', on); $('grow').setAttribute('aria-pressed', on); map.resize(); wake(); };
   const range = (id, label, min, max, step, value, text) => `<label>${label}<input type="range" id="${id}" min="${min}" max="${max}" step="${step}" value="${value}"><output>${text}</output></label>`;
   const compass = (a) => ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][Math.round((((a % 360) + 360) % 360) / 45) % 8];
   const SHEETS = {
@@ -99,7 +99,7 @@ async function start() {
     section: () => [range('cut', 'Cut height', 0.4, 8.6, 0.02, S.cut, `${S.cut.toFixed(2)} m`)],
     plan: () => [`<div class="row">${Object.entries(LEVEL).map(([k, n]) => `<button data-plan="${k}">${n}</button>`).join('')}</div>`],
   };
-  let shown = null, said = -1; function ui() {
+  let shown = null, said = -1; function ui() { $('ui').classList.toggle('floor', S.sheet === 'plan');
     const key = S.sheet && `${S.sheet}${S.sheet === 'study' ? S.study : ''}`; if (key !== shown) { shown = key; sheet.hidden = !S.sheet; if (S.sheet) sheet.innerHTML = SHEETS[S.sheet](); }
     const on = (q, f) => document.querySelectorAll(q).forEach((b) => { const v = f(b.dataset); b.classList.toggle('on', v); b.setAttribute('aria-pressed', v); });
     on('[data-mode]', (d) => d.mode === S.mode); on('[data-study]', (d) => d.study === S.study); on('[data-sun]', (d) => d.sun === S.sun); on('[data-live]', (d) => (d.live === 'pass' && home.live) || (d.live === 'rain' && home.raining)); on('[data-plan]', (d) => d.plan === S.floor); on('[data-floor]', (d) => d.floor === map.level);
@@ -115,7 +115,7 @@ async function start() {
   $('tools').onclick = (e) => { const s = e.target.closest('button')?.dataset.sheet; if (s) { S.sheet = S.sheet === s ? (S.mode === 'section' || S.mode === 'plan' ? S.mode : null) : s; hint(null); ui(); } };
   $('floors').onclick = (e) => { const f = e.target.closest('button')?.dataset.floor; if (f) { map.level = f; map.follow = false; if (S.mode === 'plan') S.floor = f; ui(); if (S.mode === 'plan') dress(); wake(); } };
   sheet.onclick = (e) => { const d = e.target.closest('button')?.dataset; if (!d) return; if (d.sun) { const s = suns.find((q) => q.id === d.sun); setSun(s.az, s.el); $('az').value = s.az; $('el').value = s.el; outs(); ui(); } if (d.live === 'rise') return rise(); if (d.live === 'rain') { home.raining = !home.raining; sound.begin(); ui(); wake(3); } else if (d.live) { live(!home.live); outs(); } if (d.study) { S.study = d.study; dress(); ui(); } if (d.plan) { S.floor = map.level = d.plan; dress(); ui(); } };
-  const outs = () => { if ($('az')) { $('az').nextElementSibling.textContent = `${compass(day.az)} ${Math.round(day.az)}°`; $('el').nextElementSibling.textContent = `${day.el.toFixed(0)}°`; } };
+  /* the sliders stand where the sun stands, also while it moves by itself */ const outs = () => { if ($('az')) { if (home.live) { $('az').value = day.az; $('el').value = day.el; } $('az').nextElementSibling.textContent = `${compass(day.az)} ${Math.round(day.az)}°`; $('el').nextElementSibling.textContent = `${day.el.toFixed(0)}°`; } };
   const slide = (final) => (e) => { if (e.target.id === 'cut') { S.cut = +e.target.value; e.target.nextElementSibling.textContent = `${S.cut.toFixed(2)} m`; wake(); } else if (/^(az|el)$/.test(e.target.id)) { setSun(+$('az').value, +$('el').value, final); outs(); ui(); } }; sheet.oninput = slide(false); sheet.onchange = slide(true);
   $('play').onclick = () => { if (S.playing) halt(); else { if (S.t >= tour.duration - 0.05) S.t = 0; play(true); } }; $('prev').onclick = () => hop(-1); $('next').onclick = () => hop(1); $('grow').onclick = () => big(!$('map').classList.contains('big'));
   $('start').onclick = () => { sound.begin(); rise(); };
@@ -159,14 +159,14 @@ async function start() {
   // the label beside the thing that can be used from here
   let shownPick = '', free = null, wideUse = 0, beat = 0; new ResizeObserver(() => { free = null; wake(); }).observe($('dock')); function offer() { if (beat++ % 4 === 0 || need < 2 || S.mode !== 'walk') { const t = S.mode === 'walk' && !S.glide && S.study === 'pbr' ? home.reach(rig.cam.position, rig.cam.getWorldDirection(ahead)) : null; home.pick = t; const w = t ? home.word(t) : ''; if (w !== shownPick) { shownPick = w; chip.hidden = !t; if (t) { chip.textContent = w; wideUse = chip.offsetWidth; } } } const t = home.pick; if (!t) return; const v = ahead.copy(t.kind === 'door' ? t.mid : t.p); v.y += Math.min(0.22, t.r); v.project(rig.cam); if (!free) { const m = $('map').getBoundingClientRect(), d = $('dock').getBoundingClientRect(), t = $('title').getBoundingClientRect(); free = { m, t, d }; } const w2 = wideUse / 2 + 8, x = clamp((v.x * 0.5 + 0.5) * W, w2, W - w2), low = free.d.left - w2 < x && x < free.d.right + w2 ? free.d.top - 10 : H - 10, over = (r) => (x + w2 > r.left && x - w2 < r.right ? r.bottom + 50 : 50); chip.style.transform = `translate(${x.toFixed(2)}px,${clamp((0.5 - v.y * 0.5) * H - 12, Math.min(low, Math.max(over(free.m), over(free.t))), low).toFixed(2)}px) translate(-50%,-100%)`; }
   function draw(dt) {
-    fit(); if (walker.pos.y > 1 && !$('start').hidden) $('start').hidden = true; const l = place(); renderer.render(); if (view.work()) wake(1); offer(); if (!$('tags').hidden) overlay.update(rig.cam, W, H);
+    fit(); if (walker.pos.y > 1 && !$('start').hidden) $('start').hidden = true; const l = place(); V.drift += dt * (0.004 + 0.006 * home.gust.e) * (home.live ? 9 : 1); renderer.render(); if (view.work()) wake(1); offer(); if (!$('tags').hidden) overlay.update(rig.cam, W, H);
     const lv = map.level, fov = 2 * Math.atan(Math.tan((rig.lens * Math.PI) / 360) * rig.aspect), more = map.draw(S.mode === 'plan' ? null : { x: walker.pos.x, y: -walker.pos.z, yaw: S.yaw, fov, level: l }, dt); if (map.level !== lv) ui(); return more;
   }
   // A canvas that changes its size is empty until something is drawn on it. So it changes only here, in the same moment as the next whole picture is drawn: an empty one never reaches the screen
   const fit = () => { const w = Math.round(W * ratio), h = Math.round(H * ratio), c = view.canvas; if (c.width !== w || c.height !== h) { c.width = w; c.height = h; } };
   // Standing still there is time: sixteen slightly shifted pictures added up. Then nothing more is drawn. The size stays as it is: changing it
   // would hold up the first step of the next walk.
-  let idle = 0, began = 0; function rest() { if (++idle === 120 && !sure && total > 60 && ratio < 0.75 * Math.min(devicePixelRatio, 2.6) && S.mode === 'walk' && S.study === 'pbr' && !window.villa.hold) { sure = true; const r = ratio; gauge(150); if (ratio < r * 1.06) ratio = r; step(0); draw(0); return wake(2); /* back to the visitor's own eyes and drawn at once: what was drawn to be timed is not for the screen */ } if (idle < 8 || idle >= 8 + STILL || window.villa.hold) return; if (idle === 8) began = performance.now(); /* a slow device stops after 3 s with the frames it has */ if (performance.now() - began > 3000 || renderer.render(idle - 7) === false) idle = 99; }
+  let idle = 0, began = 0; function rest() { if (++idle === 120 && !sure && total > 60 && ratio < 0.75 * Math.min(devicePixelRatio, 2.6) && S.mode === 'walk' && S.study === 'pbr' && !window.villa.hold) { sure = true; const r = ratio; gauge(150); if (ratio < r * 1.06) ratio = r; step(0); draw(0); return wake(2); /* back to the visitor's own eyes and drawn at once: what was drawn to be timed is not for the screen */ } if (idle < 8 || window.villa.hold) return; if (idle >= 8 + STILL) { if (home.small && idle & 1) view.quiet(rig.cam); return; } /* dust and steam: 30 times a second, over the finished picture */ if (idle === 8) began = performance.now(); /* a slow device stops after 3 s with the frames it has */ if (performance.now() - began > 3000 || renderer.render(idle - 7) === false) idle = 99; }
   const measure = () => { free = null; W = innerWidth; H = innerHeight; rig.resize(W, H); map.resize(); if (!inside()) { room(); rig.goal.H = rig.home(S.mode).H; } wake(3); }; addEventListener('resize', measure); addEventListener('orientationchange', () => setTimeout(measure, 250));
 
   // ---- pace -----------------------------------------------------------------------------------

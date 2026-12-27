@@ -26,7 +26,7 @@ export class Minimap {
   draw(me, dt = 1) {
     const { c, g, plan: { fp } } = this; if (!c.width) return false; if (this.follow && me) this.level = me.level;
     // the frame holds the house, and opens up when the visitor stands outside it
-    let x0 = fp.x0 - 1.4, x1 = fp.x1 + 1.4, y0 = fp.y0 - 1.4, y1 = fp.y1 + 1.4; if (me && me.level === 'GF' && this.level === 'GF') { x0 = Math.min(x0, me.x - 2); x1 = Math.max(x1, me.x + 2); y0 = Math.min(y0, me.y - 2); y1 = Math.max(y1, me.y + 2); }
+    let x0 = fp.x0 - 1.4, x1 = fp.x1 + 1.4, y0 = fp.y0 - 1.4, y1 = fp.y1 + Math.max(1.4, (22 * (x1 - x0) * this.d) / c.width); /* above the house at least 22 dots stay free for the button */ if (me && me.level === 'GF' && this.level === 'GF') { x0 = Math.min(x0, me.x - 2); x1 = Math.max(x1, me.x + 2); y0 = Math.min(y0, me.y - 2); y1 = Math.max(y1, me.y + 2); }
     const asp = c.width / c.height; let w = x1 - x0, h = y1 - y0; if (w / h < asp) w = h * asp; else h = w / asp; const want = { x: (x0 + x1 - w) / 2, y: (y0 + y1 - h) / 2, w, h }, v = (this.view ??= { ...want }), e = 1 - Math.exp(-dt * 6); let busy = false; for (const k of ['x', 'y', 'w', 'h']) { if (Math.abs(want[k] - v[k]) > 0.01) busy = true; v[k] += (want[k] - v[k]) * e; }
     if (me) this.point(me, c.width / v.w, v); this.mark.hidden = !me; const goal = this.goal && this.goal.level === this.level ? this.goal : null, now = `${this.level}|${v.x.toFixed(3)}|${v.y.toFixed(3)}|${v.w.toFixed(3)}|${goal?.x}|${goal?.y}`; if (now === this.old) return busy; this.old = now;
     const s = c.width / v.w, L = this.layers[this.level], px = this.d / s; g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, c.width, c.height); g.setTransform(s, 0, 0, -s, -v.x * s, c.height + v.y * s); g.lineJoin = 'round';

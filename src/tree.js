@@ -9,6 +9,9 @@ export function leafCard(S) {
   return px;
 }
 
+// Soft noise for the clouds, size x size, closing on itself: five layers, each twice as fine and half as strong as the one before
+export function puff(S) { const o = new Uint8Array(S * S); for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { let v = 0; for (let k = 0, n = 4, g = 0.5; k < 5; k++, n *= 2, g /= 2) { const u = (x / S) * n, w = (y / S) * n, i = Math.floor(u), j = Math.floor(w), a = u - i, b = w - j, p = a * a * (3 - 2 * a), q = b * b * (3 - 2 * b), h = (c, d) => hash(c % n, d % n, 91 + k); v += g * ((h(i, j) * (1 - p) + h(i + 1, j) * p) * (1 - q) + (h(i, j + 1) * (1 - p) + h(i + 1, j + 1) * p) * q); } o[y * S + x] = Math.min(255, v * 1.032 * 255); } return o; }
+
 // Tree: tapered trunk plus a crown of small leaf cards (alpha-tested). Returned as two geometries, both instanced.
 export function treeGeometry() {
   let s = 11; const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
@@ -22,6 +25,7 @@ export function treeGeometry() {
     const t = [rnd() - 0.5, rnd() - 0.5, rnd() - 0.5], l = Math.hypot(...t), T = t.map((v) => v / l);
     let B = [d[1] * T[2] - d[2] * T[1], d[2] * T[0] - d[0] * T[2], d[0] * T[1] - d[1] * T[0]]; const lb = Math.hypot(...B) || 1; B = B.map((v) => v / lb);
     const size = 0.75 + rnd() * 0.55, base = p.length / 3;
+    c[1] += Math.max(0, 2.9 - (c[1] - size * (Math.abs(T[1]) + Math.abs(B[1])))); // no twig hangs in the air below the crown
     for (const [i, j] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { p.push(...c.map((v, m) => v + size * (i * T[m] + j * B[m]))); n.push(...d); uv.push((i + 1) / 2, (j + 1) / 2); }
     idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
   }
