@@ -3,16 +3,17 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover, user-scalable=no">
-<meta name="theme-color" content="#f6f3ec">
+<meta name="theme-color" content="#17130f">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <title>Villa Savoye</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="/src/style.css">
 </head>
-<body>
+<body class="film">
 <canvas id="view" aria-label="Interactive 3D model of the Villa Savoye"></canvas>
 <canvas id="veil" aria-hidden="true"></canvas>
+<div id="dark" aria-hidden="true"></div>
 <div id="tags" aria-hidden="true"></div>
 <div id="stick" aria-hidden="true"><i></i></div>
 <div id="ui">
@@ -34,7 +35,7 @@
     <section id="sheet" class="card" hidden></section>
     <nav id="bar" class="card" aria-label="View">
       <div id="modes" class="row" role="group"><button data-mode="walk">Walk</button><button data-mode="tour">Tour</button><button data-mode="orbit">Orbit</button><button data-mode="section">Section</button><button data-mode="plan">Plan</button></div>
-      <div id="tools" class="row"><button data-sheet="light" aria-expanded="false">Light</button><button data-sheet="study" aria-expanded="false">Study</button><button id="sound" class="on" aria-pressed="true">Sound</button><button id="hide">Hide</button></div>
+      <div id="tools" class="row"><button data-sheet="light" aria-expanded="false">Light</button><button data-sheet="look" aria-expanded="false">Year</button><button data-sheet="study" aria-expanded="false">Study</button><button id="sound" class="on" aria-pressed="true">Sound</button><button id="hide">Hide</button></div>
     </nav>
   </div>
 </div>

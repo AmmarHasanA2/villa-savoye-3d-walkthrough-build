@@ -10,7 +10,7 @@ export function solar(lat, hour) {
   const az = Math.acos(clamp(c, -1, 1)) / RAD; return { az: hour > 12 ? 360 - az : az, el: el / RAD };
 }
 const hourAt = (lat, el) => 12 + Math.acos((Math.sin(el * RAD) - Math.sin(lat * RAD) * Math.sin(DECL * RAD)) / (Math.cos(lat * RAD) * Math.cos(DECL * RAD))) / RAD / 15; // evening
-export const presets = (lat) => [{ id: 'morning', name: 'Morning', ...solar(lat, 7) }, { id: 'noon', name: 'High sun', ...solar(lat, 12.001) }, { id: 'golden', name: 'Golden hour', ...solar(lat, hourAt(lat, 11)) }, { id: 'blue', name: 'Blue hour', ...solar(lat, hourAt(lat, -5)) }];
+export const presets = (lat) => [{ id: 'morning', name: 'Morning', ...solar(lat, 6.1) }, { id: 'noon', name: 'High sun', ...solar(lat, 12.001) }, { id: 'golden', name: 'Golden hour', ...solar(lat, hourAt(lat, 11)) }, { id: 'blue', name: 'Blue hour', ...solar(lat, hourAt(lat, -5)) }];
 
 // Direct sunlight after the atmosphere: Rayleigh scattering, haze and ozone along the slanted path (Kasten-Young air mass).
 export function sunColour(el) {
@@ -57,7 +57,7 @@ export class Daylight {
     }
   }
   // how far each switch is on (0 to 1), and with it the light and the glow of its lamps
-  switches() { this.on = this.ch.map((n) => this.hand[n] ?? (n === 'always' ? 1 : this.dusk * (this.habit?.(n) ?? 1))); this.lamps = this.ch.map((n, k) => BULB[n][0].map((v) => v * this.on[k])); this.glow = this.ch.map((n, k) => BULB[n][1].map((v) => v * this.on[k])); }
+  switches() { this.on = this.ch.map((n) => this.none ? 0 : this.hand[n] ?? (n === 'always' ? 1 : this.dusk * (this.habit?.(n) ?? 1))); this.lamps = this.ch.map((n, k) => BULB[n][0].map((v) => v * this.on[k])); this.glow = this.ch.map((n, k) => BULB[n][1].map((v) => v * this.on[k])); }
   // Exposure for a place that receives daylight V, bounced daylight B and L from each lamp switch: like an eye, it opens in the dark, but not all the way.
   exposure(l) { const n = this.level, L = l.V * (n.sky + (0.4 * n.sun) / Math.PI) + l.B * n.mean + l.L.reduce((s, v, k) => s + v * this.lamps[k][1], 0) * 0.29; return clamp(0.86 * Math.max(L, 1e-3) ** -0.7, 0.5, 5.5); }
 }

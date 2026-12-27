@@ -6,6 +6,7 @@ import { Kit } from './kit.js';
 import { SHEET } from './print.js';
 import { DEG, armchair, ball, book, books, bowl, bulb, chair, channel, cup, flowers, pan, plate, plateSwitch, pot, radiator, range, shade, sofa, vase } from './pieces.js';
 import { otherLamps, others } from './rooms.js';
+import { morning, ruin } from './ruin.js';
 
 export { CHANNELS, channel } from './pieces.js';
 
@@ -133,7 +134,7 @@ function terrace(k) { // seen through the glass wall all day: plants, and a tabl
 function door(k, id, hx, hy, w, rest, shut, { h = 2.13, mat = 'gris' } = {}) { k.group = `door:${id}`; k.at(hx, hy, 0, rest, () => { k.box(mat, 0, -0.02, 0.008, w, 0.02, h, { r: 0.004 }); for (const s of [-1, 1]) { k.at(w - 0.07, s * 0.02, 1.02, 0, () => { k.box('chrome', -0.018, s > 0 ? 0 : -0.006, -0.08, 0.018, s > 0 ? 0.006 : 0, 0.08, { r: 0.002 }); k.tube('chrome', [[0, 0, 0], [0, s * 0.042, 0], [-0.105, s * 0.042, 0]], 0.0085, 7, 0.014); }); } k.thing(id, 'door', w * 0.6, 0, 1.05, 0.5, { hinge: [hx, hy], rest, shut, w, name: 'Door' }); }); }
 
 export function furnish(mesh, col, plan) {
-  const k = new Kit(mesh, col), z = plan.Z.F1; k.at(0, 0, z, 0, () => { salon(k); kitchen(k); bedroom(k); terrace(k); door(k, 'salon-kitchen', 4.0, 5.616, 1.19, 1.5, 180); door(k, 'gallery-kitchen', 6.05, 3.552, 1.03, 1, 90); }); others(k, plan, door);
+  const k = new Kit(mesh, col), z = plan.Z.F1; k.at(0, 0, z, 0, () => { salon(k); kitchen(k); bedroom(k); terrace(k); door(k, 'salon-kitchen', 4.0, 5.616, 1.19, 1.5, 180); door(k, 'gallery-kitchen', 6.05, 3.552, 1.03, 1, 90); }); others(k, plan, door); morning(k, plan); ruin(k, plan);
   return { things: k.things, outlines: k.lines };
 }
 // Lamps for the light tracer: place, radius, half-length along north, channel, strength, kind (0 all round, 1 upwards only)

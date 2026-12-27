@@ -1,5 +1,5 @@
 // The drawing in the corner: a true plan of the storey, made from the same numbers as the building. Tap it to go there.
-const INK = '#23262a', GLASS = '#5f8791', FAINT = '#a7a49b', MARK = '#a5402b', LEVELS = ['GF', '1F', 'RF'];
+let INK, GLASS, FAINT, MARK, PAPER; const inks = (dark) => { [INK, GLASS, FAINT, MARK, PAPER] = dark ? ['#e9dfcd', '#7fa6b0', '#756c60', '#e0703f', '#17130f'] : ['#23262a', '#5f8791', '#a7a49b', '#a5402b', '#f6f3ec']; }; inks(false); const LEVELS = ['GF', '1F', 'RF'];
 
 export class Minimap {
   constructor(canvas, mark, plan, model, onTap) {
@@ -21,6 +21,8 @@ export class Minimap {
     let arc = null; if (L.arc) { arc = P(); L.arc.pts.forEach(([x, y], i) => (i ? arc.lineTo(x, y) : arc.moveTo(x, y))); }
     return { walls, glass, cols, thin, dash, arc, t: L.arc?.t };
   }
+  // light lines on dark, or dark on light
+  dark(on) { if (on === this.night) return; this.night = on; inks(on); this.old = this.cone = ''; }
   resize() { const r = this.c.getBoundingClientRect(), d = Math.min(3, devicePixelRatio || 1); if (!r.width) return; this.c.width = Math.round(r.width * d); this.c.height = Math.round(r.height * d); this.d = d; this.view = null; this.old = this.cone = ''; }
   // me: { x, y, yaw, fov, level } in blueprint axes, or null when nobody is standing in the building
   draw(me, dt = 1) {
@@ -37,7 +39,7 @@ export class Minimap {
   // the visitor: a dot with the angle of view, drawn once and then only moved and turned
   point(me, s, v) {
     const m = this.mark, d = this.d, R = Math.max(5 * s, 26 * d), n = Math.ceil(R + 4 * d), key = `${n}|${me.fov.toFixed(2)}`; if (key !== this.cone) { this.cone = key; m.width = m.height = 2 * n; m.style.width = m.style.height = `${(2 * n) / d}px`; m.style.margin = `${-n / d}px 0 0 ${-n / d}px`; const g = m.getContext('2d'), f = me.fov / 2; g.translate(n, n);
-      const q = g.createRadialGradient(0, 0, 0, 0, 0, R); q.addColorStop(0, 'rgba(165,64,43,.42)'); q.addColorStop(1, 'rgba(165,64,43,0)'); g.fillStyle = q; g.beginPath(); g.moveTo(0, 0); g.arc(0, 0, R, -Math.PI / 2 - f, -Math.PI / 2 + f); g.closePath(); g.fill(); g.fillStyle = MARK; g.beginPath(); g.arc(0, 0, 3.4 * d, 0, 7); g.fill(); g.strokeStyle = '#f6f3ec'; g.lineWidth = 1.1 * d; g.stroke(); }
+      const q = g.createRadialGradient(0, 0, 0, 0, 0, R); q.addColorStop(0, `${MARK}6b`); q.addColorStop(1, `${MARK}00`); g.fillStyle = q; g.beginPath(); g.moveTo(0, 0); g.arc(0, 0, R, -Math.PI / 2 - f, -Math.PI / 2 + f); g.closePath(); g.fill(); g.fillStyle = MARK; g.beginPath(); g.arc(0, 0, 3.4 * d, 0, 7); g.fill(); g.strokeStyle = PAPER; g.lineWidth = 1.1 * d; g.stroke(); }
     m.style.opacity = me.level === this.level ? 1 : 0.35; m.style.transform = `translate(${(((me.x - v.x) * s) / d).toFixed(2)}px,${(((v.y + v.h - me.y) * s) / d).toFixed(2)}px) rotate(${(-me.yaw).toFixed(4)}rad)`;
   }
 }

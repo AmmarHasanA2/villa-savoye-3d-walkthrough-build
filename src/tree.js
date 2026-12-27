@@ -12,6 +12,9 @@ export function leafCard(S) {
 // Soft noise for the clouds, size x size, closing on itself: five layers, each twice as fine and half as strong as the one before
 export function puff(S) { const o = new Uint8Array(S * S); for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { let v = 0; for (let k = 0, n = 4, g = 0.5; k < 5; k++, n *= 2, g /= 2) { const u = (x / S) * n, w = (y / S) * n, i = Math.floor(u), j = Math.floor(w), a = u - i, b = w - j, p = a * a * (3 - 2 * a), q = b * b * (3 - 2 * b), h = (c, d) => hash(c % n, d % n, 91 + k); v += g * ((h(i, j) * (1 - p) + h(i + 1, j) * p) * (1 - q) + (h(i, j + 1) * (1 - p) + h(i + 1, j + 1) * p) * q); } o[y * S + x] = Math.min(255, v * 1.032 * 255); } return o; }
 
+// Film grain: clumps of silver of uneven size. Chance dots, each blended with its neighbours, evenly spread round the middle
+export function grains(S) { const a = new Float32Array(S * S), o = new Uint8Array(S * S); let s = 7; const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647); for (let i = 0; i < a.length; i++) a[i] = rnd() + rnd() + rnd() - 1.5; for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const at = (i, j) => a[((y + j) & (S - 1)) * S + ((x + i) & (S - 1))]; o[y * S + x] = Math.max(0, Math.min(255, 128 + 92 * (at(0, 0) + 0.45 * (at(1, 0) + at(-1, 0) + at(0, 1) + at(0, -1)) + 0.2 * (at(1, 1) + at(-1, -1) + at(1, -1) + at(-1, 1))))); } return o; }
+
 // Tree: tapered trunk plus a crown of small leaf cards (alpha-tested). Returned as two geometries, both instanced.
 export function treeGeometry() {
   let s = 11; const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
@@ -32,4 +35,11 @@ export function treeGeometry() {
   const crown = new BufferGeometry();
   crown.setAttribute('position', new Float32BufferAttribute(p, 3)); crown.setAttribute('normal', new Float32BufferAttribute(n, 3)); crown.setAttribute('uv', new Float32BufferAttribute(uv, 2)); crown.setIndex(idx);
   return { trunk, crown };
+}
+
+// Bushes and young trees between and behind the trees, so that no light comes through under the crowns: x, y, size, turn
+export function thicket(trees) {
+  let s = 23; const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647), out = [], cx = trees.reduce((a, t) => a + t[0], 0) / trees.length, cy = trees.reduce((a, t) => a + t[1], 0) / trees.length;
+  for (const [x, y] of trees) { const d = Math.hypot(x - cx, y - cy), a = Math.atan2(y - cy, x - cx) + (rnd() - 0.5) * 0.1, r = d + 1 + rnd() * 5; out.push([cx + r * Math.cos(a), cy + r * Math.sin(a), 0.42 + rnd() * 0.5, rnd() * 6.283]); }
+  return out;
 }
