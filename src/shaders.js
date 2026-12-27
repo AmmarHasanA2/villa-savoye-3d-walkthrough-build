@@ -93,7 +93,7 @@ export const DEPTH_F = HALF + CUT + 'in highp vec3 vP; void main(){ CLIP }';
 // of the pattern on the face (256 steps), mirrored or not. vK: pattern layer, metal (-1: too rough to mirror anything), thin, tone.
 export const HOUSE_V = HEAD + MOVE + `invariant gl_Position; uniform mat4 VP, uSM, uSH[3]; uniform vec3 uEye, uGlow[${LAMPS}], uGlass; uniform vec4 uTint[${N}], uKind[${N}], uShade; uniform vec2 uFog; uniform mediump float uLK; uniform mediump vec3 uFire; uniform mediump sampler2D uLight, uOpenS;
 layout(location=0) in vec3 aP; layout(location=1) in vec4 aN; layout(location=2) in uvec4 aM; layout(location=3) in vec2 aL; layout(location=4) in vec2 aT;
-out vec3 vE, vS; out vec2 vT, vG; centroid out vec2 vL; out mediump vec3 vN, vA, vB; out mediump vec4 vI, vAir; flat out mediump vec4 vTint, vK;
+out vec3 vE; centroid out vec3 vS; out vec2 vT, vG; centroid out vec2 vL; centroid out mediump vec3 vN; out mediump vec3 vA, vB; centroid out mediump vec4 vI, vAir; flat out mediump vec4 vTint, vK; // centroid: at an edge, worked out inside the face and not at the middle of the dot, which may lie beside it. On a narrow fold the light there would be far too much or too little: stray dots
 #ifdef CUT
 out float vY;
 #endif
@@ -122,7 +122,7 @@ uniform highp float uCut; in highp float vY;
 ` + ACES + `
 uniform vec3 uSunC, uSunD, uSky, uHaze, uLean, uFire; uniform vec4 uFlat; uniform highp float uSoft; uniform float uLK, uOpen, uClay, uPhase; uniform int uTaps; uniform float uShare; uniform highp usampler2D uRange; uniform highp vec4 uShade;
 uniform sampler2D uLight, uOpenS; uniform sampler2DArray uA, uN; uniform sampler2DShadow uSh; uniform samplerCube uEnv, uRoom; uniform float uRoomA;
-in highp vec3 vE, vS; in highp vec2 vT, vG; centroid in highp vec2 vL; in vec3 vN, vA, vB; in vec4 vI, vAir; flat in vec4 vTint, vK; out vec4 O;
+in highp vec3 vE; centroid in highp vec3 vS; in highp vec2 vT, vG; centroid in highp vec2 vL; centroid in vec3 vN; in vec3 vA, vB; centroid in vec4 vI, vAir; flat in vec4 vTint, vK; out vec4 O;
 // Share of the sun's disc in view. uRange tells whether a shadow can begin or end near this place at all: if everything there is nearer the
 // sun it is dark, if there is no edge one look settles it. Only at an edge is the disc (0.53 degrees wide) sampled; the further off the
 // thing that casts the shadow, the wider its blur. uSoft: two dots of the shadow picture, so that its steps never show. While walking every pixel

@@ -159,30 +159,34 @@ async function start() {
   // the label beside the thing that can be used from here
   let shownPick = '', free = null, wideUse = 0, beat = 0; new ResizeObserver(() => { free = null; wake(); }).observe($('dock')); function offer() { if (beat++ % 4 === 0 || need < 2 || S.mode !== 'walk') { const t = S.mode === 'walk' && !S.glide && S.study === 'pbr' ? home.reach(rig.cam.position, rig.cam.getWorldDirection(ahead)) : null; home.pick = t; const w = t ? home.word(t) : ''; if (w !== shownPick) { shownPick = w; chip.hidden = !t; if (t) { chip.textContent = w; wideUse = chip.offsetWidth; } } } const t = home.pick; if (!t) return; const v = ahead.copy(t.kind === 'door' ? t.mid : t.p); v.y += Math.min(0.22, t.r); v.project(rig.cam); if (!free) { const m = $('map').getBoundingClientRect(), d = $('dock').getBoundingClientRect(), t = $('title').getBoundingClientRect(); free = { m, t, d }; } const w2 = wideUse / 2 + 8, x = clamp((v.x * 0.5 + 0.5) * W, w2, W - w2), low = free.d.left - w2 < x && x < free.d.right + w2 ? free.d.top - 10 : H - 10, over = (r) => (x + w2 > r.left && x - w2 < r.right ? r.bottom + 50 : 50); chip.style.transform = `translate(${x.toFixed(2)}px,${clamp((0.5 - v.y * 0.5) * H - 12, Math.min(low, Math.max(over(free.m), over(free.t))), low).toFixed(2)}px) translate(-50%,-100%)`; }
   function draw(dt) {
-    if (walker.pos.y > 1 && !$('start').hidden) $('start').hidden = true; const l = place(); renderer.render(); if (view.work()) wake(1); offer(); if (!$('tags').hidden) overlay.update(rig.cam, W, H);
+    fit(); if (walker.pos.y > 1 && !$('start').hidden) $('start').hidden = true; const l = place(); renderer.render(); if (view.work()) wake(1); offer(); if (!$('tags').hidden) overlay.update(rig.cam, W, H);
     const lv = map.level, fov = 2 * Math.atan(Math.tan((rig.lens * Math.PI) / 360) * rig.aspect), more = map.draw(S.mode === 'plan' ? null : { x: walker.pos.x, y: -walker.pos.z, yaw: S.yaw, fov, level: l }, dt); if (map.level !== lv) ui(); return more;
   }
+  // A canvas that changes its size is empty until something is drawn on it. So it changes only here, in the same moment as the next whole picture is drawn: an empty one never reaches the screen
   const fit = () => { const w = Math.round(W * ratio), h = Math.round(H * ratio), c = view.canvas; if (c.width !== w || c.height !== h) { c.width = w; c.height = h; } };
   // Standing still there is time: sixteen slightly shifted pictures added up. Then nothing more is drawn. The size stays as it is: changing it
   // would hold up the first step of the next walk.
-  let idle = 0, began = 0; function rest() { if (++idle < 8 || idle >= 8 + STILL || window.villa.hold) return; if (idle === 8) began = performance.now(); /* a slow device stops after 3 s with the frames it has */ if (performance.now() - began > 3000 || renderer.render(idle - 7) === false) idle = 99; }
-  const measure = () => { free = null; W = innerWidth; H = innerHeight; fit(); rig.resize(W, H); map.resize(); if (!inside()) { room(); rig.goal.H = rig.home(S.mode).H; } wake(3); }; addEventListener('resize', measure); addEventListener('orientationchange', () => setTimeout(measure, 250));
+  let idle = 0, began = 0; function rest() { if (++idle === 120 && !sure && total > 60 && ratio < 0.75 * Math.min(devicePixelRatio, 2.6) && S.mode === 'walk' && S.study === 'pbr' && !window.villa.hold) { sure = true; const r = ratio; gauge(150); if (ratio < r * 1.06) ratio = r; step(0); draw(0); return wake(2); /* back to the visitor's own eyes and drawn at once: what was drawn to be timed is not for the screen */ } if (idle < 8 || idle >= 8 + STILL || window.villa.hold) return; if (idle === 8) began = performance.now(); /* a slow device stops after 3 s with the frames it has */ if (performance.now() - began > 3000 || renderer.render(idle - 7) === false) idle = 99; }
+  const measure = () => { free = null; W = innerWidth; H = innerHeight; rig.resize(W, H); map.resize(); if (!inside()) { room(); rig.goal.H = rig.home(S.mode).H; } wake(3); }; addEventListener('resize', measure); addEventListener('orientationchange', () => setTimeout(measure, 250));
 
   // ---- pace -----------------------------------------------------------------------------------
   // A screen may ask for 120 pictures a second. Pictures that take 10 ms would then be on show for one beat, then two, then one: that is what
   // stutters, although the mean looks fine. So each gets the same time, 1/60 s, unless the device is quick enough for every beat.
-  const SHARE = 10.5; let gap = 9.6, last = 0, even = 1 / 60, late = 0, drawn = 0, least = 1.1, due = 0;
+  const SHARE = 10.5; let gap = 9.6, last = 0, even = 1 / 60, late = 0, drawn = 0, least = 1.1, due = 0, total = 0, sure = false;
   // How long does this device take for a picture of the furnished living room? The sharpness is chosen so that it fits, with room for heat and for the work of the passing day.
-  function gauge() {
-    const gl = view.gl, px = new Uint8Array(4), top = Math.min(devicePixelRatio, 2.6), time = (r, n) => { ratio = r; fit(); let t = 1e9; for (let k = 0; k < n; k++) { const a = performance.now(); view.render(rig.cam); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); t = Math.min(t, performance.now() - a); if (t > 90) break; } return t; };
-    rig.first(3.4, plan.Z.F1 + 1.6, -11.4, Math.PI - 0.1, -0.16); const r0 = Math.min(top, 1.6); time(r0, 3); const a = time(r0, 4); if (a > 90) { ratio = Math.min(devicePixelRatio, 1); return fit(); } const r1 = r0 * 0.6, b = time(r1, 4), each = Math.max(0.02 * a, a - b) / (r0 * r0 - r1 * r1), base = Math.max(0, a - each * r0 * r0);
-    ratio = Math.min(top, Math.max(least, Math.sqrt(Math.max(0, SHARE - base) / each))); if (base + each * ratio * ratio < 5.2) gap = 0; fit(); window.villa.cost = { base: +base.toFixed(2), each: +each.toFixed(2), ratio: +ratio.toFixed(2) };
+  // The first pictures are always slow: shaders and textures are only then made ready, and the graphics chip wakes up from a low clock rate. So the quickest
+  // of many counts, and a device is called slow only if none of them was quick. If the result is low, it is checked once more when somebody has stood
+  // still for two seconds and everything is warm; then the sharpness can only go up.
+  function gauge(ms = 900) {
+    const gl = view.gl, px = new Uint8Array(4), top = Math.min(devicePixelRatio, 2.6), near = V.near, time = (r, n, ms) => { ratio = r; fit(); const from = performance.now(); let t = 1e9; for (let k = 0; k < 2 || (k < n && performance.now() - from < (t > 90 ? 2 * ms : ms)); k++) { const a = performance.now(); view.render(rig.cam); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); t = Math.min(t, performance.now() - a); } return t; };
+    rig.first(3.4, plan.Z.F1 + 1.6, -11.4, Math.PI - 0.1, -0.16); const r0 = Math.min(top, 1.6), a = (V.near = null, time(r0, 24, ms)); if (a > 90) { V.near = near; ratio = Math.min(devicePixelRatio, 1); return; } const r1 = r0 * 0.6, b = time(r1, 16, ms / 3), each = Math.max(0.02 * a, a - b) / (r0 * r0 - r1 * r1), base = Math.max(0, a - each * r0 * r0); V.near = near;
+    ratio = Math.min(top, Math.max(least, Math.sqrt(Math.max(0, SHARE - base) / each))); if (base + each * ratio * ratio < 5.2) gap = 0; window.villa.cost = { base: +base.toFixed(2), each: +each.toFixed(2), ratio: +ratio.toFixed(2) };
   }
   function tick(now) {
     requestAnimationFrame(tick); const since = now - last; if (since < gap) return; last = now; let dt = Math.min(0.1, since / 1000); if (Math.abs(dt - even) < 0.0025) dt = even += (dt - even) * 0.1; else even = dt; // the time stamps tremble a little, the screen does not
-    const busy = step(dt); if (busy) wake(1); if (need <= 0) { drawn = late = 0; return rest(); } need--; idle = 0; if (draw(dt)) wake(1);
+    const busy = step(dt); if (busy) wake(1); if (need <= 0) { drawn = late = 0; return rest(); } need--; idle = 0; total++; if (draw(dt)) wake(1);
     // If pictures keep coming late, a little sharpness is given up, never the pace; and that is done in a moment without movement, where it does not show
-    if (window.villa.hold || villa.cost === undefined) return; if (++drawn > 20 && since > 21) late++; if (drawn >= 170) { if (late > 14 && ratio > least) due = Math.max(least, ratio * 0.88); drawn = 20; late = 0; } if (due && (drawn > 110 || (walker.speed < 0.05 && Math.abs(S.lookY - S.yaw) < 0.002))) { ratio = due; due = 0; fit(); drawn = 0; }
+    if (window.villa.hold || villa.cost === undefined) return; if (++drawn > 20 && since > 21) late++; if (drawn >= 170) { if (late > 14 && ratio > least) { due = Math.max(least, ratio * 0.88); sure = true; } drawn = 20; late = 0; } if (due && (drawn > 110 || (walker.speed < 0.05 && Math.abs(S.lookY - S.yaw) < 0.002))) { ratio = due; due = 0; drawn = 0; wake(2); }
   }
 
   // ---- go -------------------------------------------------------------------------------------
