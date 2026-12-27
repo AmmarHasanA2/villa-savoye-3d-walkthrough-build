@@ -1,5 +1,6 @@
-// All sound is worked out here, there are no recordings: steps on each kind of floor, birds and crickets, wind, fire, water, switches,
+// All sound but the steps is worked out here: birds and crickets, wind, fire, water, switches,
 // doors, clocks, a kettle, a telephone, a church bell and a train far off, and a gramophone with a small waltz of its own. Nothing runs until the visitor has touched the page.
+import { STEPS } from './steps.data.js';
 const rnd = Math.random;
 export class Sound {
   constructor() { this.on = true; this.ctx = null; this.gone = 0; this.playing = null; this.loops = {}; }
@@ -7,8 +8,9 @@ export class Sound {
   begin() {
     if (this.ctx || !this.on) { if (this.on) this.ctx?.resume?.(); return; } const A = window.AudioContext ?? window.webkitAudioContext; if (!A) return; const c = (this.ctx = new A({ latencyHint: 'interactive' })), n = c.sampleRate; this.out = c.createGain(); this.out.gain.value = 1.5; const squash = c.createDynamicsCompressor(); this.out.connect(squash).connect(c.destination);
     this.noise = c.createBuffer(1, n * 2, n); { const d = this.noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = rnd() * 2 - 1; }
+    { const raw = atob(STEPS.data); let at = 0; const all = STEPS.sizes.map((m) => { const q = c.createBuffer(1, m, STEPS.rate), d = q.getChannelData(0); for (let i = 0; i < m; i++) { const v = ((raw.charCodeAt(at++) << 24) >> 24) / 127; d[i] = (Math.sign(v) * (256 ** Math.abs(v) - 1)) / 255; } return q; }); this.clips = { shoe: all.slice(0, STEPS.shoe), sand: all.slice(STEPS.shoe) }; }
     // a room answers: 0.6 s of fading echo, taken off when standing outside
-    const len = Math.floor(n * 0.6), b = c.createBuffer(2, len, n); for (let k = 0; k < 2; k++) { const d = b.getChannelData(k); for (let i = 0; i < len; i++) d[i] = (rnd() * 2 - 1) * (1 - i / len) ** 2 * Math.exp((-5 * i) / len); } const hall = c.createConvolver(); hall.buffer = b; this.wet = c.createGain(); this.wet.gain.value = 0.2; this.wet.connect(hall).connect(this.out);
+    const len = Math.floor(n * 0.6), b = c.createBuffer(2, len, n); for (let k = 0; k < 2; k++) { const d = b.getChannelData(k); let y = 0; for (let i = 0; i < len; i++) { y += (rnd() * 2 - 1 - y) * (0.09 + 0.6 * Math.exp((-7 * i) / len)); d[i] = y * (1 - i / len) ** 2 * Math.exp((-5 * i) / len); } } /* walls swallow the high notes first: an echo that keeps them hisses */ const hall = c.createConvolver(); hall.buffer = b; this.wet = c.createGain(); this.wet.gain.value = 0.2; this.wet.connect(hall).connect(this.out);
     const loop = (name, type, f, q) => { const s = c.createBufferSource(), F = c.createBiquadFilter(), g = c.createGain(); s.buffer = this.noise; s.loop = true; s.loopStart = rnd(); F.type = type; F.frequency.value = f; F.Q.value = q; g.gain.value = 0; s.connect(F).connect(g); s.start(); this.loops[name] = { g, F }; return g; };
     loop('wind', 'lowpass', 320, 0.3).connect(this.out); this.fireAt = this.place(); loop('fire', 'lowpass', 420, 0.4).connect(this.fireAt); this.tapAt = this.place(); loop('water', 'bandpass', 2600, 0.7).connect(this.tapAt); loop('drain', 'bandpass', 700, 1.4).connect(this.tapAt); loop('scratch', 'bandpass', 3600, 0.8); loop('rain', 'bandpass', 2200, 0.25).connect(this.out); loop('gutter', 'lowpass', 500, 0.5).connect(this.out); loop('leaves', 'bandpass', 3400, 0.35).connect(this.out); this.potAt = this.place(); loop('pot', 'bandpass', 700, 0.8).connect(this.potAt); this.train = 70 + rnd() * 120; this.discAt = this.place(); this.loops.scratch.g.connect(this.discAt);
   }
@@ -39,15 +41,18 @@ export class Sound {
   // a steam train on the line along the Seine: a whistle of three notes, then its wheels, for half a minute
   passing() { const c = this.ctx, t = c.currentTime, G = c.createGain(), F = c.createBiquadFilter(), S = c.createBufferSource(); F.type = 'lowpass'; F.frequency.value = 260; S.buffer = this.noise; S.loop = true; G.gain.setValueAtTime(0, t); G.gain.linearRampToValueAtTime(0.1, t + 11); G.gain.linearRampToValueAtTime(0, t + 30); S.connect(F).connect(G).connect(this.out); S.start(t); S.stop(t + 30.5); setTimeout(() => G.disconnect(), 32000); for (const [a, d] of [[1.2, 0.5], [2.1, 1.5]]) for (const [f, g] of [[554, 0.008], [659, 0.007], [831, 0.005]]) this.tone(this.out, t + a, f, { g, up: 0.12, d, type: 'triangle', slide: 0.985 }); for (let k = 0; k < 44; k++) for (const o of [0, 0.13]) this.puff(this.out, t + 4 + k * 0.52 + o, { type: 'lowpass', f: 420, q: 0.7, g: 0.05 * Math.sin((Math.PI * k) / 44), up: 0.01, d: 0.08 }); }
   match(p, lit) { if (!this.live()) return; const q = this.spot(p), t = this.ctx.currentTime; if (lit) { this.puff(q, t, { type: 'highpass', f: 3500, q: 0.5, g: 0.35, up: 0.01, d: 0.28 }); this.puff(q, t + 0.18, { type: 'lowpass', f: 500, q: 0.5, g: 0.5, up: 0.12, d: 0.6 }); } else this.puff(q, t, { type: 'highpass', f: 4500, q: 0.4, g: 0.16, up: 0.05, d: 0.9 }); }
-  // one step. kind: what the floor is made of
-  foot(kind, hard, wet = 0) {
-    if (!this.live()) return; const t = this.ctx.currentTime + 0.005, k = 0.75 + rnd() * 0.4, to = (this.feet ??= (() => { const g = this.ctx.createGain(); g.connect(this.out); g.connect(this.wet); return g; })()), g = hard ? 1.25 : 1; to.gain.value = 1.1 * g; // a phone's speaker gives little below 300 Hz, so every step also has its knock above that
-    if (wet > 0.3) this.puff(to, t + 0.01, { type: 'highpass', f: 2400, q: 0.6, g: 0.16 * wet, up: 0.012, d: 0.09 });
-    if (/oak/.test(kind)) { this.tone(to, t, 92 * k, { g: 0.42, d: 0.075, slide: 0.65 }); this.tone(to, t, 330 * k, { g: 0.13, d: 0.04, slide: 0.8 }); this.puff(to, t, { f: 620 * k, q: 0.9, g: 0.75, d: 0.045 }); this.puff(to, t + 0.055, { f: 1000 * k, q: 0.8, g: 0.24, d: 0.035 }); if (rnd() < 0.07) this.tone(to, t + 0.03, 300 + rnd() * 160, { g: 0.018, d: 0.14, type: 'sawtooth', slide: 1.25 }); } // now and then a board creaks
-    else if (/gravel/.test(kind)) for (let i = 0; i < 9; i++) this.puff(to, t + rnd() * 0.11, { f: 1500 + rnd() * 3200, q: 3, g: 0.2 + rnd() * 0.3, d: 0.012 + rnd() * 0.02 });
-    else if (/grass/.test(kind)) { this.puff(to, t, { type: 'highpass', f: 2600, q: 0.3, g: 0.09, up: 0.03, d: 0.1 }); this.puff(to, t, { type: 'lowpass', f: 500, q: 0.5, g: 0.3, up: 0.008, d: 0.06 }); }
-    else if (/rug/.test(kind)) this.puff(to, t, { type: 'lowpass', f: 620 * k, q: 0.5, g: 0.45, up: 0.008, d: 0.07 });
-    else { this.puff(to, t, { f: 1900 * k, q: 1.1, g: 0.42, d: 0.018 }); this.tone(to, t, 150 * k, { g: 0.16, d: 0.035, slide: 0.7 }); this.puff(to, t + 0.06, { f: 2500 * k, q: 1.2, g: 0.15, d: 0.014 }); }
+  // A step: a recording of a shoe or of sand, through the floor it falls on. pace: metres a second. crumbs: plaster fallen on the floor of 1959
+  foot(kind, pace = 1.4, wet = 0, crumbs = 0) {
+    if (!this.live()) return; const c = this.ctx, t = c.currentTime + 0.004, loud = 0.18 + 0.09 * Math.min(4.5, pace), side = (this.side = -(this.side ?? 1)), P = c.createStereoPanner?.(); if (P) { P.pan.value = 0.09 * side; P.connect(this.out); P.connect(this.wet); setTimeout(() => P.disconnect(), 1200); }
+    const lay = (what, rate, g, ...filters) => { const L = this.clips[what], n = (this.last ??= {})[what] = (((this.last[what] ?? 0) + 1 + Math.floor(rnd() * (L.length - 1))) % L.length), s = c.createBufferSource(), G = c.createGain(); s.buffer = L[n]; s.playbackRate.value = rate * (1 + 0.012 * side + 0.05 * (rnd() - 0.5)); G.gain.value = g * loud * (0.88 + 0.24 * rnd()); let at = s; for (const [type, f, x] of filters) { const F = c.createBiquadFilter(); F.type = type; F.frequency.value = f; if (/shelf|peak/.test(type)) F.gain.value = x; else F.Q.value = x ?? 0.6; at.connect(F); at = F; } at.connect(G); if (P) G.connect(P); else { G.connect(this.out); G.connect(this.wet); } s.start(t); };
+    const soft = ['lowpass', 1500 + 1500 * Math.min(2.6, pace)]; // who strolls sets the foot down gently
+    if (/oak/.test(kind)) lay('shoe', 0.96, 0.8, soft, ['peaking', 480, 3]);
+    else if (/gravel/.test(kind)) { lay('sand', 0.86, 0.3, ['lowpass', 5200]); lay('shoe', 0.8, 0.5, ['lowpass', 320]); }
+    else if (/grass/.test(kind)) { lay('sand', 0.66, 0.1, ['highpass', 1800], ['lowpass', 4200]); lay('shoe', 0.78, 0.75, ['lowpass', 330]); }
+    else if (/rug/.test(kind)) lay('shoe', 0.9, 0.95, ['lowpass', 560]);
+    else { lay('shoe', 1.1, 0.62, soft, ['highshelf', 1500, 5]); if (/paver|concrete/.test(kind)) lay('sand', 1.05, 0.035, ['highpass', 1500]); }
+    if (crumbs && rnd() < 0.6) lay('sand', 1.15, 0.1 * crumbs * (0.4 + rnd()), ['highpass', 1100], ['lowpass', 5500]);
+    if (wet > 0.3) this.puff(this.out, t + 0.02, { type: 'bandpass', f: 1900, q: 0.4, g: 0.09 * wet, up: 0.03, d: 0.12 });
   }
   // ---- gramophone: a waltz made of a bass note and two chords to the bar, a tune wandering over the chord, played through a small horn
   record(p, on = !this.playing) {

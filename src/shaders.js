@@ -84,9 +84,10 @@ void main(){ ivec2 p = ivec2( gl_FragCoord.xy );
 // ---- the look of a film camera -----------------------------------------------------------------------
 // Very bright light goes through the film, is thrown back by its base and lights the red layer a second time, from behind: a thin red edge round every
 // bright thing. Here: only what is very bright, at a quarter of the size, made smaller and larger again in steps (dual filter, Bjorge 2015: few reads for a
-// wide blur). uStep 0: pick out the brightest, 1: half the size, 2: twice the size, 3: edge and glow together
-export const HALO = HALF + `uniform highp sampler2D T, U; uniform highp vec2 uPx; uniform int uStep; uniform vec4 uK; in highp vec2 q; out vec4 O;
-vec3 pick( highp vec2 p ){ vec3 c = texture( T, p ).rgb; c *= c; return c * smoothstep( uK.x, uK.y, max( c.r, max( c.g, c.b ) ) ); }
+// wide blur). The picture it is picked from is the finished one, so what the film layer added is taken out again first (uF, uM: as they were laid on): otherwise the
+// edge would count as bright, switch itself off, come back in the next picture, and flicker for ever. uStep 0: pick out the brightest, 1: half the size, 2: twice the size, 3: edge and glow together
+export const HALO = HALF + `uniform highp sampler2D T, U; uniform highp vec2 uPx; uniform int uStep; uniform vec4 uK, uF; uniform highp mat3 uM; in highp vec2 q; out vec4 O;
+/* the glow already lying in the picture has to come out again, for each look by itself: taken out once for all four it leaves blotches */ vec3 pick( highp vec2 p ){ vec3 c = texture( T, p ).rgb; if( uF.y > 0. ){ highp vec2 k = p * 2. - 1.; highp vec3 h = uM * vec3( k, 1. ); float r = dot( k, k ) * .5; c = clamp( ( c - texture( U, h.xy / h.z * .5 + .5 ).rgb * uF.y - vec3( 1., .93, .86 ) * ( uF.w + .032 * uF.z ) ) * ( 1. + uF.x * r * r ) / ( 1. - .5 * uF.z ), 0., 1. ); } c *= c; return c * smoothstep( uK.x, uK.y, max( c.r, max( c.g, c.b ) ) ); }
 vec3 large( highp sampler2D t, highp vec2 p, highp vec2 d ){ return ( texture( t, p + vec2( -2., 0. ) * d ).rgb + texture( t, p + vec2( 2., 0. ) * d ).rgb + texture( t, p + vec2( 0., 2. ) * d ).rgb + texture( t, p - vec2( 0., 2. ) * d ).rgb + 2. * ( texture( t, p + d ).rgb + texture( t, p - d ).rgb + texture( t, p + vec2( d.x, -d.y ) ).rgb + texture( t, p + vec2( -d.x, d.y ) ).rgb ) ) / 12.; }
 void main(){ highp vec2 p = q * .5 + .5; vec3 c;
   if( uStep == 0 ) c = .25 * ( pick( p + uPx ) + pick( p - uPx ) + pick( p + vec2( uPx.x, -uPx.y ) ) + pick( p + vec2( -uPx.x, uPx.y ) ) );
@@ -95,11 +96,15 @@ void main(){ highp vec2 p = q * .5 + .5; vec3 c;
   else { vec3 b = large( T, p, uPx ), e = max( b - texture( U, p ).rgb * 1.02, 0. ); c = vec3( 1., .2, .035 ) * ( uK.x * max( e.r, max( e.g, e.b ) ) ) + b * vec3( 1., .82, .6 ) * uK.y; }
   O = vec4( c, 1. ); }`;
 export const FILM_V = HEAD + 'uniform mat3 uM; out vec2 q; out vec3 vH; void main(){ vec2 p = vec2( gl_VertexID & 1, gl_VertexID >> 1 ) * 4. - 1.; q = p; vH = uM * vec3( p, 1. ); gl_Position = vec4( p, 0., 1. ); }';
-// Laid over the finished picture in one go. What is added: edge, glow, grain. What the picture is multiplied by (alpha): darker corners, grain again
-export const FILM = HALF + `uniform highp sampler2D uH; uniform sampler2D uG; uniform highp vec4 uSeed; uniform vec4 uF; in highp vec2 q; in highp vec3 vH; out vec4 O;
-void main(){ float g = texture( uG, gl_FragCoord.xy * uSeed.xy + uSeed.zw ).r, r = dot( q, q ) * .5, v = 1. / ( 1. + uF.x * r * r ); O = vec4( texture( uH, vH.xy / vH.z * .5 + .5 ).rgb * uF.y + vec3( 1., .93, .86 ) * ( uF.w + ( g - .3 ) * uF.z * .16 ), v * ( 1. - g * uF.z ) ); }`;
+// Laid over the finished picture in one go. What is added: edge, glow, grain. What the picture is multiplied by (alpha): darker corners, grain again.
+// The grain lies dot on dot and stays: spread over the dots by any other measure it is sharp here and soft there, which shows as stripes, and a new one for every picture flickers
+export const FILM = HALF + `uniform highp sampler2D uH; uniform sampler2D uG; uniform vec4 uF; in highp vec2 q; in highp vec3 vH; out vec4 O;
+void main(){ float g = texture( uG, gl_FragCoord.xy * ( 1. / 256. ) ).r, r = dot( q, q ) * .5, v = 1. / ( 1. + uF.x * r * r ); O = vec4( texture( uH, vH.xy / vH.z * .5 + .5 ).rgb * uF.y + vec3( 1., .93, .86 ) * ( uF.w + ( g - .3 ) * uF.z * .16 ), v * ( 1. - g * uF.z ) ); }`;
+// the finer picture made while standing still, turned to where the eye looks now and laid over the first pictures of the next walk, thinner each time
+export const STAY = HEAD + 'uniform sampler2D T, U; uniform float uT, uA; in vec2 q; in vec3 vH; out vec4 O; void main(){ vec2 p = vH.xy / vH.z * .5 + .5; vec4 c = texture( T, p ); O = vec4( mix( texture( U, p ).rgb, c.rgb / max( c.a, 1. ), uT ), all( lessThan( abs( p - .5 ), vec2( .5 ) ) ) ? uA : 0. ); }';
 export const ADD = HEAD + 'uniform sampler2D T; in vec2 q; out vec4 O; void main(){ O = vec4( texelFetch( T, ivec2( gl_FragCoord.xy ), 0 ).rgb, 1. ); }';
-export const MEAN = HEAD + 'uniform highp sampler2D T; in vec2 q; out vec4 O; void main(){ vec4 c = texelFetch( T, ivec2( gl_FragCoord.xy ), 0 ); float g = fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( .06711056, .00583715 ) ) ) ); O = vec4( c.rgb / c.a + ( g - .5 ) / 255., 1. ); }';
+// uT: how far the mean has taken the place of the last picture of the walk (U)
+export const MEAN = HEAD + 'uniform highp sampler2D T; uniform sampler2D U; uniform float uT; in vec2 q; out vec4 O; void main(){ vec4 c = texelFetch( T, ivec2( gl_FragCoord.xy ), 0 ); if( uT < 1. ) c = vec4( mix( texelFetch( U, ivec2( gl_FragCoord.xy ), 0 ).rgb, c.rgb / max( c.a, 1. ), uT ), 1. ); float g = fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( .06711056, .00583715 ) ) ) ); O = vec4( c.rgb / c.a + ( g - .5 ) / 255., 1. ); }';
 
 // ---- the house ---------------------------------------------------------------------------------------
 const CUT = '\n#ifdef CUT\nuniform highp float uCut;\n#define CLIP if( vP.y > uCut ) discard;\n#else\n#define CLIP\n#endif\n';
@@ -157,7 +162,7 @@ uniform highp float uCut; in highp float vY;
 #define CLIP
 #endif
 ` + ACES + `
-uniform vec3 uSunC, uSunD, uSky, uHaze, uLean, uFire; uniform vec4 uFlat; uniform highp float uSoft; uniform float uLK, uOpen, uClay, uPhase; uniform int uTaps; uniform float uShare; uniform highp usampler2D uRange; uniform highp vec4 uShade;
+uniform vec3 uSunC, uSunD, uSky, uHaze, uLean, uFire; uniform vec4 uFlat; uniform highp float uSoft; uniform float uLK, uOpen, uClay, uPhase; uniform int uTaps; uniform float uShare; uniform highp usampler2D uRange; uniform highp vec4 uShade; uniform highp vec4 uSlip; uniform highp mat4 uBack; uniform highp sampler2DShadow uShB; uniform int uNew;
 uniform sampler2D uLight, uOpenS; uniform sampler2DArray uA, uN; uniform sampler2DShadow uSh; uniform samplerCube uEnv, uRoom; uniform float uRoomA;
 in highp vec3 vE; centroid in highp vec3 vS; in highp vec2 vT, vG; centroid in highp vec2 vL; centroid in vec3 vN; in vec3 vA, vB; centroid in vec4 vI, vAir; flat in vec4 vTint, vK; out vec4 O;
 #ifdef RUIN
@@ -167,11 +172,17 @@ in highp vec3 vP; uniform sampler2D uW; uniform highp vec2 uFloor, uTear;
 // sun it is dark, if there is no edge one look settles it. Only at an edge is the disc (0.53 degrees wide) sampled; the further off the
 // thing that casts the shadow, the wider its blur. uSoft: two dots of the shadow picture, so that its steps never show. While walking every pixel
 // looks at the same places: turning them at random would hide few looks behind grain, and grain crawls. The looks follow the slope
-// of the surface, so it never shades itself.
+// of the surface, so it never shades itself. uSlip: the sun has moved on a little since the shadow picture was taken. Then the edge has moved too, by as much as
+// the thing that casts it is far off: looking that much to the side keeps every shadow gliding instead of jumping from one shadow picture to the next.
+// The dots of a new shadow picture fall elsewhere, so small shadows come out a little different in it. Therefore the looks go over to it one after the other: uNew of them
+// use the new picture, the rest still the one before (uShB, reached by uBack).
 float sun( float turned ){ highp vec3 s = vS; if( max( abs( s.x - .5 ), abs( s.y - .5 ) ) > .5 ) return 1.;
   highp float e = ( abs( vG.x ) + abs( vG.y ) ) * .055; highp vec2 mm = vec2( texelFetch( uRange, ivec2( s.xy * vec2( textureSize( uRange, 0 ) ) ), 0 ).rg ) * ( 1. / 65535. ); if( s.z - e > mm.y ) return 0.; if( s.z + e < mm.x || mm.x > .99999 ) return texture( uSh, s );
-  float a = turned * 6.2832, v = 0., w = clamp( ( s.z - mm.x ) * uShade.z * .00465, uSoft, .055 ); vec2 d = vec2( cos( a ), sin( a ) ) * w; const mat2 turn = mat2( -.73737, .67549, -.67549, -.73737 ); // spread evenly over the disc: each turned 137.5 degrees from the last
-  for( int i = 0; i < uTaps; i++ ){ highp vec2 o = d * sqrt( ( float( i ) + .5 ) * uShare ); d = turn * d; v += texture( uSh, vec3( s.xy + o * uShade.xy, s.z + dot( o, vG ) ) ); }
+  float a = turned * 6.2832, v = 0., w = clamp( ( s.z - mm.x ) * uShade.z * .00465, uSoft, .055 ); vec2 d = vec2( cos( a ), sin( a ) ) * w; highp vec2 g = clamp( uSlip.xy * ( s.z - mm.x ), -.05, .05 ); const mat2 turn = mat2( -.73737, .67549, -.67549, -.73737 ); // spread evenly over the disc: each turned 137.5 degrees from the last
+  if( uNew < 12 ){ highp vec3 b = ( uBack * vec4( s, 1. ) ).xyz; highp vec2 h = clamp( uSlip.zw * ( s.z - mm.x ), -.05, .05 );
+    for( int i = 0; i < 12; i++ ){ highp vec2 o = d * sqrt( ( float( i ) + .5 ) * ( 1. / 12. ) ); d = turn * d; if( ( i * 5 ) % 12 < uNew ){ o += g; v += texture( uSh, vec3( s.xy + o * uShade.xy, s.z + dot( o, vG ) ) ); } else { o += h; v += texture( uShB, vec3( b.xy + o * uShade.xy, b.z + dot( o, vG ) ) ); } }
+    return v * ( 1. / 12. ); }
+  for( int i = 0; i < uTaps; i++ ){ highp vec2 o = d * sqrt( ( float( i ) + .5 ) * uShare ) + g; d = turn * d; v += texture( uSh, vec3( s.xy + o * uShade.xy, s.z + dot( o, vG ) ) ); }
   return v * uShare; }
 void main(){ CLIP vec3 c;
 #if defined( RUIN ) && defined( SWAY )

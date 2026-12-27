@@ -34,8 +34,8 @@ export class World {
 }
 
 export class Walker {
-  constructor(world) { this.w = world; this.pos = new Vector3(); this.safe = new Vector3(); this.v = { x: 0, z: 0 }; this.vy = 0; this.grounded = true; this.n = new Vector3(0, 1, 0); this.eyeY = 0; }
-  place(x, y, z) { const h = this.w.ground(x, y, z, 0.6); this.pos.set(x, h ? h.point.y : y, z); this.safe.copy(this.pos); this.v.x = this.v.z = this.vy = 0; this.grounded = true; this.eyeY = this.pos.y + this.w.eye; return this; }
+  constructor(world) { this.w = world; this.pos = new Vector3(); this.safe = new Vector3(); this.v = { x: 0, z: 0 }; this.vy = 0; this.grounded = true; this.n = new Vector3(0, 1, 0); this.eyeY = this.eyeV = this.stairs = 0; }
+  place(x, y, z) { const h = this.w.ground(x, y, z, 0.6); this.pos.set(x, h ? h.point.y : y, z); this.safe.copy(this.pos); this.v.x = this.v.z = this.vy = 0; this.grounded = true; this.eyeY = this.pos.y + this.w.eye; this.eyeV = this.stairs = 0; return this; }
   get speed() { return Math.hypot(this.v.x, this.v.z); }
   // wx, wz: wanted velocity in m/s, measured along the surface walked on
   step(dt, wx, wz) {
@@ -43,7 +43,7 @@ export class Walker {
     for (let k = 0; k < n; k++) {
       const ease = 1 - Math.exp(-h * (wx || wz ? 9 : 13)); v.x += (wx - v.x) * ease; v.z += (wz - v.z) * ease;
       // climbing a slope covers less ground: the pace is kept along the surface
-      const s = Math.hypot(v.x, v.z), grade = s > 1e-4 && this.grounded ? -(this.n.x * v.x + this.n.z * v.z) / (this.n.y * s) : 0, f = h / Math.sqrt(1 + grade * grade), ox = p.x, oz = p.z;
+      const s = Math.hypot(v.x, v.z), grade = s > 1e-4 && this.grounded ? -(this.n.x * v.x + this.n.z * v.z) / (this.n.y * s) : 0, f = h / (Math.sqrt(1 + grade * grade) * (1 + 1.2 * Math.min(0.8, Math.max(0, this.stairs - 0.2)))), ox = p.x, oy = p.y, oz = p.z; // and nobody takes stairs as fast as a floor
       p.x += v.x * f; p.z += v.z * f;
       const r = Math.hypot(p.x - w.cx, p.z - w.cz); if (r > MEADOW) { p.x = w.cx + ((p.x - w.cx) * MEADOW) / r; p.z = w.cz + ((p.z - w.cz) * MEADOW) / r; }
       const deep = w.resolve(p), hit = w.ground(p.x, p.y, p.z);
@@ -51,11 +51,15 @@ export class Walker {
       const gap = p.y - hit.point.y;
       if (gap < w.step && this.vy <= 0) { p.y = hit.point.y; this.vy = 0; this.grounded = true; this.n.copy(hit.face.normal); if (this.n.y < 0) this.n.negate(); if (this.n.y < 0.3) this.n.set(0, 1, 0); }
       else { this.grounded = false; this.vy -= G * h; p.y = Math.max(hit.point.y, p.y + this.vy * h); if (p.y === hit.point.y) { this.vy = 0; this.grounded = true; } }
-      // what a wall took away does not stay in the velocity, so there is no spring-back when it ends
-      if (s > 0.05) { const mx = (p.x - ox) / f, mz = (p.z - oz) / f, m = Math.hypot(mx, mz); if (m < s) { v.x = v.x * 0.5 + mx * 0.5; v.z = v.z * 0.5 + mz * 0.5; } }
+      // stairs: how much one has risen or fallen per metre over the last half metre. The ramps, 0.17, do not count
+      if (s > 0.05) { const run = s * f; this.stairs += ((this.grounded ? Math.abs(p.y - oy) / run : 0) - this.stairs) * Math.min(1, run / 0.5); }
+      // What a wall took away does not stay in the velocity, so there is no spring-back when it ends. But most of the pace is kept along the wall: brushing past a door frame or a
+      // table is then no brake
+      if (s > 0.05) { const mx = (p.x - ox) / f, mz = (p.z - oz) / f, m = Math.hypot(mx, mz); if (m < s * 0.999) { const keep = m > s * 0.25 ? Math.max(1, (s * 0.88) / m) : 1; v.x = v.x * 0.3 + mx * keep * 0.7; v.z = v.z * 0.3 + mz * keep * 0.7; } }
       if (deep < 1e-3) this.safe.copy(p);
     }
-    this.eyeY += (p.y + w.eye - this.eyeY) * (1 - Math.exp(-dt * 16)); // eyes ride a little softer than the feet
+    // Eyes ride softer than the feet: like a weight on a spring that never swings past. Its speed cannot jump, so a flight of stairs becomes one even rise
+    { const W = 13, to = p.y + w.eye, x = this.eyeY - to, q = (this.eyeV + W * x) * dt, e = Math.exp(-W * dt); this.eyeV = (this.eyeV - W * q) * e; this.eyeY = to + (x + q) * e; }
     return this;
   }
 }

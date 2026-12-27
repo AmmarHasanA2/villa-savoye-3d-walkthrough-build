@@ -24,7 +24,8 @@ if (on('climb')) {
   walkTo(w, [[xc, 4.0], [xb, 4.0], [xb, 14.9], [xa, 14.9], [xa, a.y0 - 0.6]], plan.player.sprint_speed_mps, watch); check(Math.abs(w.pos.y) < 1e-3, `running back down ends at ${f(w.pos.y, 3)} m`);
   check(air === 0, `feet never leave the ground (${air} frames in the air)`); check(off < 0.012, `feet stay within ${f(off * 1000, 1)} mm of the ramp heights in the blueprint`); check(jump < 0.03, `eye moves at most ${f(jump * 1000, 1)} mm up or down between frames`);
   const s = plan.stair, u = new Walker(world).place(s.x, 0, -(s.y + s.r + 0.5)), R = 0.78, up = []; for (let k = 5; k < 72; k++) { const q = (s.entry + k * 10) * Math.PI / 180; up.push([s.x + R * Math.cos(q), s.y + R * Math.sin(q)]); }
-  t = walkTo(u, up.concat([[s.x, s.y + s.r + 0.5]]), 1.6); check(Number.isFinite(t) && Math.abs(u.pos.y - 6.4) < 0.01, `spiral stair climbed from 0 to ${f(u.pos.y)} m without a stop`);
+  const Y = []; t = walkTo(u, up.concat([[s.x, s.y + s.r + 0.5]]), 1.6, (q) => Y.push(q.eyeY)); check(Number.isFinite(t) && Math.abs(u.pos.y - 6.4) < 0.01, `spiral stair climbed from 0 to ${f(u.pos.y)} m without a stop`);
+  { const v = Y.slice(1).map((y, k) => (y - Y[k]) / DT), a = v.slice(1).map((y, k) => (y - v[k]) / DT), jolt = Math.sqrt(a.reduce((s, x) => s + x * x, 0) / a.length); check(jolt < 3 && Math.max(...v) < 1.6, `on the stair the eye rises evenly: jolt ${f(jolt, 1)} m/s2, at most ${f(Math.max(...v))} m/s`); }
   const j = new Walker(world).place(3, 8, -9); j.pos.y = 8; j.grounded = false; let tt = 0; while (!j.grounded && tt < 3) { j.step(DT, 0, 0); tt += DT; } check(Math.abs(tt - Math.sqrt((2 * 1.6) / 9.81)) < 0.05, `a drop of 1.60 m takes ${f(tt)} s; ${f(Math.sqrt(3.2 / 9.81))} s expected at 9.81 m/s2`);
 }
 if (on('fuzz')) {

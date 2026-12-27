@@ -4,7 +4,7 @@ import { Matrix4, Vector3 } from 'three';
 import { solar } from './daylight.js';
 
 const DEG = Math.PI / 180, clamp = (v, a, b) => Math.min(b, Math.max(a, v)), ease = (t) => t * t * (3 - 2 * t), wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a)), smooth = (a, b, x) => ease(clamp((x - a) / (b - a), 0, 1)), at = (p) => new Vector3(p[0], p[2], -p[1]);
-const HOUR = 30; // seconds that one hour of the day takes when it is left to pass; the night goes by six times as fast
+const HOUR = 90; // seconds that one hour of the day takes when it is left to pass; the night goes by six times as fast
 // While the day passes somebody goes through the house: from when to when each lamp is wanted (hours, counted on past midnight). The gallery keeps its light all night.
 const WANTED = { evening: [0, 30], salon: [0, 23], floor: [0, 23.3], desk: [0, 22], kitchen: [0, 22.2], fire: [0, 23.1], bed: [21.4, 24.4], bath: [21.9, 22.9], son: [0, 21.7], guest: [0, 22.5], study: [0, 22.7] };
 
@@ -106,7 +106,8 @@ export class Home {
   }
 
   // The day goes by. Each step of the sun is worked out by the renderer in small pieces (View.work); the next begins when it is done.
-  pass(dt) { const V = this.view; this.lag = (this.lag ?? 0) + dt; if (V.jobs.sun) return; const h = this.hour, night = h > 21.5 || h < 3.6; this.hour = (h + (Math.min(this.lag, 0.5) / HOUR) * (night ? 6 : 1)) % 24; this.lag = 0; this.routine(h, this.hour); const s = solar(this.plan.bp.project.latitude_deg, Math.max(0.01, this.hour)); this.day.set(s.az, s.el); this.setClocks(); V.queue('sun', V.sunStep({ ...this.day })); if (!V.jobs.light) V.queue('light', V.lightStep({ ...this.day }, 16)); this.turned?.(); }
+  pass(dt) { const V = this.view, lat = this.plan.bp.project.latitude_deg, rate = (this.hour > 21.5 || this.hour < 3.6 ? 6 : 1) / HOUR; this.hour = (this.hour + dt * rate) % 24; { const { az, el } = solar(lat, Math.max(0.01, this.hour)), a = (az * Math.PI) / 180, e = (el * Math.PI) / 180; V.set.sunAt = [Math.sin(a) * Math.cos(e), Math.sin(e), -Math.cos(a) * Math.cos(e)]; }
+    this.lag = (this.lag ?? 0) + dt; if (V.jobs.sun || V.mixed < 12) return; /* not before the last shadows have come in completely */ const from = this.done ?? this.hour, s = solar(lat, Math.max(0.01, (this.hour + 1.5 * Math.min(this.lag, 0.4) * rate) % 24)); this.lag = 0; this.done = this.hour; if ((this.hour - from + 24) % 24 < 1) this.routine(from, this.hour); /* taken for the middle of the time it will be on show */ this.day.set(s.az, s.el); this.setClocks(); V.queue('sun', V.sunStep({ ...this.day })); if (!V.jobs.light) V.queue('light', V.lightStep({ ...this.day }, 16)); this.turned?.(); }
   // What the people of the house do in passing: lamps out one after the other, a kettle in the morning, a call, a record after supper. from, to: hours just gone by
   routine(from, to) {
     if (this.old) { const n = Math.floor(to); if (n !== Math.floor(from) && n >= 7 && n <= 22) this.sound?.bell(((n + 11) % 12) + 1); return; }
@@ -115,6 +116,6 @@ export class Home {
     if (now(7)) { this.kettle.on = true; s?.pot(this.kettle.p); } if (now(8.15)) this.kettle.on = false; if (now(10.3) || now(18.2)) this.ring = 14; if (now(20.4) || now(22.4)) { this.disc.on = to < 21; s?.record(this.disc.at, this.disc.on); }
     const n = Math.floor(to); if (n !== Math.floor(from) && n >= 7 && n <= 22) s?.bell(((n + 11) % 12) + 1);
   }
-  halt() { this.live = false; this.view.jobs = {}; }
+  halt() { this.live = false; this.view.jobs = {}; this.view.set.sunAt = null; this.done = undefined; this.lag = 0; }
 }
 const UP = new Vector3(0, 1, 0), box3 = (s) => new Vector3((s[4] + s[7]) / 2, (s[5] + s[8]) / 2, (s[6] + s[9]) / 2);
