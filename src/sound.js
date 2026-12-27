@@ -25,6 +25,12 @@ export class Sound {
   spot(p, ms = 3500) { const q = this.place(p); setTimeout(() => q.disconnect(), ms); return q; }
   click(p) { if (!this.live()) return; const q = this.spot(p), t = this.ctx.currentTime; this.puff(q, t, { f: 2600, q: 2, g: 0.7, d: 0.012 }); this.tone(q, t, 340, { g: 0.12, d: 0.025 }); this.puff(q, t + 0.028, { f: 1700, q: 2, g: 0.35, d: 0.014 }); }
   latch(p, open) { if (!this.live()) return; const q = this.spot(p), t = this.ctx.currentTime, late = open ? 0 : 0.75; this.puff(q, t + late, { f: 1500, q: 3, g: 0.6, d: 0.02 }); this.puff(q, t + late + 0.05, { f: 700, q: 2, g: 0.6, d: 0.04 }); if (!open) this.tone(q, t + late, 95, { g: 0.4, d: 0.13, slide: 0.7 }); }
+  // Something small hits something at v metres per second. What it is made of gives the few tones it rings with (hertz), how long they last, and how much of the noise is dull
+  knock(p, stuff, v) {
+    if (!this.live()) return; const q = this.spot(p, 1500), t = this.ctx.currentTime, g = Math.min(1, v / 4) ** 1.1, w = 0.94 + 0.12 * rnd(); if (stuff === 'water') { this.puff(q, t, { type: 'lowpass', f: 1500, q: 0.5, g: 0.7 * g, up: 0.01, d: 0.22 }); for (let k = 0; k < 3; k++) this.tone(q, t + 0.05 + k * 0.06, 320 + rnd() * 380, { g: 0.12, d: 0.07, slide: 1.7 }); return; }
+    const [rings, long, dull, low] = { clay: [[1850, 3120, 4900], 0.09, 1500, 0], glass: [[2350, 4180, 6400], 0.24, 3600, 0], tin: [[690, 1470, 2390], 0.11, 1300, 0.15], iron: [[410, 1010, 2150], 0.2, 700, 0.6], wood: [[330, 790], 0.045, 900, 0.4], book: [[180], 0.05, 420, 0.7], soft: [[], 0, 300, 0], fruit: [[215], 0.045, 520, 0.5], rubber: [[128, 260], 0.09, 480, 0.6] }[stuff];
+    this.puff(q, t, { type: dull < 1000 ? 'lowpass' : 'bandpass', f: dull * w, q: 0.8, g: 0.8 * g, d: dull < 600 ? 0.06 : 0.018 }); rings.forEach((f, k) => this.tone(q, t, f * w, { g: (0.3 * g) / (k + 1.3), up: 0.001, d: long * (1 - 0.2 * k), slide: stuff === 'rubber' ? 0.72 : 0 })); if (low) this.tone(q, t, 92, { g: 0.35 * low * g, d: 0.07, slide: 0.7 });
+  }
   cloth(p) { if (!this.live()) return; const q = this.spot(p), t = this.ctx.currentTime; for (let k = 0; k < 3; k++) this.puff(q, t + k * 0.13, { type: 'lowpass', f: 900 - k * 200, q: 0.4, g: 0.16, up: 0.05, d: 0.16 }); }
   squeak(p) { if (!this.live()) return; const q = this.spot(p), t = this.ctx.currentTime; this.tone(q, t, 820, { g: 0.03, d: 0.16, type: 'triangle', slide: 1.35 }); this.puff(q, t, { f: 2200, q: 4, g: 0.12, d: 0.06 }); }
   // a drop into a pail that has some water in it: a small bubble rings, and rises in pitch as it closes

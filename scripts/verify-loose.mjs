@@ -1,0 +1,35 @@
+// Tests the small things that can be picked up: with the finished house and the same code the app runs, in Node.
+//   node scripts/verify-loose.mjs [rest|throw|water] [seed] [house.data.js]
+import { Quaternion, Vector3 } from 'three';
+import { openHouse } from '../src/house.js';
+import { Loose } from '../src/loose.js';
+globalThis.createImageBitmap ??= async () => null;
+const house = await openHouse((await import(process.argv[4] ?? '../src/house.data.js')).default), things = () => house.things.filter((t) => t.kind === 'take').map((t) => ({ ...t, p: new Vector3(t.at[0], t.at[2], -t.at[1]) }));
+const PART = process.argv[2] ?? 'all', on = (p) => PART === 'all' || PART === p, DT = 1 / 60; let fails = 0; const check = (ok, m) => { if (!ok) fails++; console.log(`  ${ok ? 'pass' : 'FAIL'}  ${m}`); }, f = (v, d = 2) => v.toFixed(d);
+let seed = Number(process.argv[3] ?? 1) * 7919; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+const cam = { position: new Vector3(3.4, 4.8, -11.4), quaternion: new Quaternion(), fov: 58, aspect: 2.2 }, L = new Loose(house, things()), t0 = performance.now(); let longest = 0, a = t0; for (const _ of L.solid.build()) { const b = performance.now(); longest = Math.max(longest, b - a); a = performance.now(); }
+console.log(`\nLOOSE THINGS: ${L.bodies.length}; ${L.solid.T.length / 3} triangles sorted in ${f(performance.now() - t0, 0)} ms, at most ${f(longest, 1)} ms at a time; list ${L.solid.list.length}`);
+const run = (s, each) => { let t = 0, worst = 0, sum = 0, n = 0; for (; t < s; t += DT) { const a = performance.now(), busy = L.step(DT, cam); const d = performance.now() - a; worst = Math.max(worst, d); sum += d; n++; each?.(t); if (!busy) break; } return { t, worst, mean: sum / n }; }, tilt = (b) => (Math.acos(Math.min(1, new Vector3(0, 1, 0).applyQuaternion(b.R).dot(new Vector3(0, 1, 0).applyQuaternion(b.F)))) * 180) / Math.PI;
+
+if (on('rest')) {
+  // let go of everything where it stands: whatever is well placed stays there
+  for (const b of L.bodies) if (b.t.id !== 'plane') L.wake(b); /* the aeroplane hangs on a thread */ const r = run(8); let off = 0, lean = 0, bad = []; for (const b of L.bodies) { const d = b.p.distanceTo(b.c), g = b.kind === 0 ? 0 : tilt(b); if (d > 0.03 || g > 6) bad.push(`${b.t.id} ${f(d * 100, 1)} cm ${f(g, 0)}° ${b.state}`); else { off = Math.max(off, d); lean = Math.max(lean, g); } }
+  check(bad.length === 0, `let go of all at once: the others stay within ${f(off * 1000, 0)} mm and ${f(lean, 1)}°${bad.length ? '; not: ' + bad.join(' | ') : ''}`); check(r.t < 6, `all at rest after ${f(r.t)} s; ${f(r.mean)} ms a picture, at most ${f(r.worst, 1)} ms`); L.tidy(); check(!L.out && L.bodies.every((b) => b.p.distanceTo(b.c) < 1e-6), 'tidying puts everything back');
+}
+if (on('throw')) {
+  const ball = L.by.football, drop = (b, x, y, z) => { L.wake(b); b.p.set(x, y, z); b.v.set(0, 0, 0); b.w.set(0, 0, 0); b.R.identity(); };
+  { drop(ball, 3, 0, -10); const h = L.solid.ray(new Vector3(8.6, 4.2, -9), new Vector3(0, -1, 0), 3), y0 = 4.2 - h.d; drop(ball, 8.6, y0 + 1.11, -9); let top = 0, hit = false, up = false; run(1.4, () => { if (ball.p.y - y0 < 0.13) hit = true; if (hit && ball.v.y > 0) up = true; if (up) top = Math.max(top, ball.p.y - y0 - 0.11); }); check(Math.abs(top - 0.49) < 0.06, `the ball falls 1 m and jumps back to ${f(top)} m; ${f(0.7 ** 2)} m expected from the share of the speed it keeps`); }
+  // from standing places in all rooms, things are thrown to where the finger points
+  const from = [[3.4, 11.4, 4.8], [2.2, 4.0, 4.8], [15, 12.5, 4.8], [10, 1.8, 4.8], [19.6, 3.0, 4.8], [9, 11, 4.8], [13, 9, 8.0], [6, 13, 1.6], [4, 5, 1.6], [19.8, 7.6, 4.8]]; let miss = [], through = 0, lost = 0, slow = [], under = 0, worst = 0, rolls = 0, puts = 0, far = 0; const kinds = L.bodies.filter((b) => b.t.id !== 'plane');
+  for (let k = 0; k < 160; k++) {
+    const b = kinds[k % kinds.length], s = from[Math.floor(rnd() * from.length)], yaw = rnd() * 6.283, pitch = -0.75 + rnd() * 0.95; cam.position.set(s[0], s[2], -s[1]); cam.quaternion.setFromAxisAngle(new Vector3(0, 1, 0), yaw); L.take(b, cam); for (let i = 0; i < 25; i++) L.step(DT, cam); if (b.state !== 'held') { lost++; continue; }
+    const d = new Vector3(0, Math.sin(pitch), -Math.cos(pitch)).applyQuaternion(cam.quaternion), h = L.solid.ray(cam.position, d, 14), goal = h && cam.position.clone().addScaledVector(d, h.d), did = L.give(cam.position, d); if (did === 'put') puts++; let close = 9; const was = b.p.clone(), q = new Vector3(), n0 = through;
+    const r = run(9, () => { if (goal) close = Math.min(close, b.p.distanceTo(goal)); q.copy(b.p).sub(was); const l = q.length(); if (l > 1e-4 && b.state === 'free' && did === 'throw') { const c = L.solid.ray(was, q.divideScalar(l), l); if (c && c.d < l - 0.002 && b.t.id !== 'tyre') through++; /* a tyre has nothing in its middle */ } was.copy(b.p); }); worst = Math.max(worst, r.worst); if (through > n0) through = n0 + 1; /* a throw counts once: the fins of a radiator are thin and stand close together */ for (const o of L.bodies) if (o.state === 'free' && o.kind !== 0) slow.push(o.t.id); if (r.t >= 8.9) rolls++; if (goal && did === 'throw' && h.d < 5) { far++; if (close > b.r + 0.35) miss.push(`${b.t.id} ${f(close)}`); }
+    let lies = L.bodies.some((o) => o !== b && o.p.distanceTo(b.p) < o.r + b.r + 0.02); for (let i = 0; i < 40 && !lies; i++) { const a = i * 2.4, e = b.r * Math.sqrt(i / 40), g = L.solid.ray(new Vector3(b.p.x + e * Math.cos(a), b.p.y + 0.02, b.p.z + e * Math.sin(a)), new Vector3(0, -1, 0), 12); lies = !!g && g.d < b.r + 0.05; } if (!lies) under++;
+  }
+  check(lost === 0, 'everything picked up arrives in the hand'); check(through <= 3, `160 times put down or thrown (${puts} put down): the middle of a thing went through a face ${through} times`); check(miss.length <= far * 0.12, `${far - miss.length} of ${far} throws of less than 5 m arrive where the finger pointed${miss.length ? ' (not: ' + miss.slice(0, 6).join(', ') + ')' : ''}`); check(slow.length === 0 && rolls <= 4, `all at rest within 9 s, except ${rolls} round ones still rolling${slow.length ? '; not: ' + slow.join(' ') : ''}`); check(under === 0, `every one lies on something (${under} hang in the air)`); check(worst < 12, `slowest picture ${f(worst, 1)} ms`); L.tidy();
+}
+if (on('water')) {
+  const T = house.things.find((t) => t.kind === 'tap'); L.pool = { x0: 18.95, x1: 20.3, z0: -7.3, z1: -6.7, floor: 3.3, y: 3.62 }; const mid = [19.6, -7.0]; for (const [id, up] of [['football', true], ['duck', true], ['fruit655', true], ['soap', true], ['cup-blue', false], ['flat-iron', false]]) { const b = L.by[id]; if (!b) { check(false, `${id} missing`); continue; } L.wake(b); b.p.set(mid[0], 4.1, mid[1]); b.R.identity(); b.v.set(0, 0, 0); run(6); const d = b.p.y - 3.62; check(up ? d > -b.half[1] * 1.05 && d < b.half[1] * 1.05 : d < -0.02, `${id} ${up ? 'floats' : 'sinks'}: middle ${f(d * 100, 1)} cm from the water line, ${b.state}`); L.tidy(); }
+}
+console.log(fails ? `\n${fails} FAIL` : '\nall pass'); process.exit(fails ? 1 : 0);

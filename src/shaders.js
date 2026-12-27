@@ -125,6 +125,12 @@ export const LEAFY_F = HALF + 'uniform sampler2D uLeaf; in vec2 vT; void main(){
 // Per corner: everything that changes evenly across a face, so that no pixel has to work it out. aM: surface, thin part, direction
 // of the pattern on the face (256 steps), mirrored or not. vK: pattern layer, metal (-1: too rough to mirror anything), thin, tone.
 export const HOUSE_V = HEAD + MOVE + `invariant gl_Position; uniform mat4 VP, uSM, uSH[3]; uniform vec3 uEye, uGlow[${LAMPS}], uGlass; uniform vec4 uTint[${N}], uKind[${N}], uShade; uniform vec2 uFog; uniform mediump float uLK; uniform mediump vec3 uFire; uniform mediump sampler2D uLight, uOpenS;
+#ifdef MOVE
+// Something that has been carried off gets the light that is written down for the face under it (uUnder) on its upper side, and that of the face over it (uOver) on its lower side. xy: the face before, zw: the face now;
+// uOwn: share of its own light, how far it has gone over to the face now under it, over it. Nothing there: the open sky above, and what the ground throws back below
+uniform vec4 uUnder, uOver; uniform vec3 uOwn;
+vec4 stored( vec2 s, vec4 none ){ if( s.x < 0. ) return none; vec3 l = textureLod( uLight, s, 0. ).rgb, w = textureLod( uOpenS, s, 0. ).rgb; return vec4( sqrt( l * l + uFire * ( w.b * w.b / uLK ) ), w.r ); }
+#endif
 layout(location=0) in vec3 aP; layout(location=1) in vec4 aN; layout(location=2) in uvec4 aM; layout(location=3) in vec2 aL; layout(location=4) in vec2 aT;
 out vec3 vE; centroid out vec3 vS; out vec2 vT, vG; centroid out vec2 vL; centroid out mediump vec3 vN; out mediump vec3 vA, vB; centroid out mediump vec4 vI, vAir; flat out mediump vec4 vTint, vK; // centroid: at an edge, worked out inside the face and not at the middle of the dot, which may lie beside it. On a narrow fold the light there would be far too much or too little: stray dots
 #ifdef CUT
@@ -152,6 +158,9 @@ void main(){ vec3 n = TURN aN.xyz, p = PLACE, o = n, r = p; // o, r: as it hangs
   vTint = uTint[m]; vK = vec4( floor( kind.z ), kind.w, 0., fract( kind.z ) / .9 );
   if( m == ${GLOW[0]} || m == ${GLOW[1]} ){ int k = int( place.x + .5 ); vAir.rgb = uGlow[k] * place.y + ( m == ${GLOW[0]} ? uGlass : vec3( .01 ) ); vK.x = 99.; } // lamps and embers: place.x is the switch they belong to, place.y how bright they are
   vI = vec4( 0. ); if( aM.y > 0u ){ vec2 s = vec2( textureSize( uLight, 0 ) ); vec3 l = texelFetch( uLight, ivec2( aL * s ), 0 ).rgb, w = texelFetch( uOpenS, ivec2( aL * s ), 0 ).rgb; vI = vec4( sqrt( l * l + uFire * ( w.b * w.b / uLK ) ), w.r ); vK.z = 1.; }
+#ifdef MOVE
+  if( uOwn.x < 1. ){ vec4 own = vK.z > 0. ? vI : stored( aL, vec4( 0. ) ), sky = vec4( sqrt( .12 * vAir.rgb / uLK ), 1. ), up = mix( stored( uUnder.xy, sky ), stored( uUnder.zw, sky ), uOwn.y ), ground = vec4( up.rgb * .6 + sky.rgb * up.a * .5, 0. ), down = mix( stored( uOver.xy, ground ), stored( uOver.zw, ground ), uOwn.z ); vI = mix( mix( down, up, n.y * .5 + .5 ), own, uOwn.x ); vK.z = 1.; }
+#endif
   // place in the shadow picture, and how much its depth changes per metre along this face
   vS = ( uSM * vec4( r + o * .02, 1. ) ).xyz; vS.z -= uShade.w; vec3 k = mat3( uSM ) * o; vG = k.xy / ( uShade.xy * min( k.z * uShade.z, -.08 ) * -uShade.z ); }`;
 export const HOUSE_F = HALF + `precision highp sampler2DShadow;
@@ -294,5 +303,12 @@ void main(){ highp vec3 v = normalize( vR ); vec3 c = sky( v ); float w = 0.; if
     c = mix( c, uCloud * ( 1. - .28 * smoothstep( uDrift.z + .06, uDrift.z + .3, d ) + clamp( ( a - e ) * 2.2, -.22, .22 ) ), w * .88 ); c += disc * ( smoothstep( .99985, .99996, dot( v, S ) ) * day * day ); } c = mix( c, haze, smoothstep( .1, 0., v.y ) ); if( v.y < 0. ) c = mix( E, haze, smoothstep( F.y, F.z, F.x / max( 1e-4, -v.y ) ) );
   if( v.y < .35 ){ highp vec2 k = C.xz, w = v.xz; highp float A = dot( w, w ) + 1e-6, B = dot( k, w ), t = ( -B + sqrt( max( 0., B * B - A * ( dot( k, k ) - 4900. ) ) ) ) / A, y = C.y + v.y * t, a = atan( k.x + w.x * t, k.y + w.y * t ), top = 7.4 + 1.9 * abs( sin( a * 21. ) ) + 1.1 * abs( sin( a * 47. + 1. ) ) + .5 * abs( sin( a * 113. ) ); c = mix( c, mix( E * vec3( .55, .68, .5 ), haze, .1 + .012 * max( y, 0. ) ), smoothstep( top + .3, top - .3, y ) * smoothstep( -.4, .1, y ) ); } // the woods behind the meadow: a ring 70 m out
   c = mix( c, tone_, mute ); O = vec4( tone( c ) + ( grain( gl_FragCoord.xy ) - .5 ) / 255., 1. ); }`;
+// Soft shadow round the foot of small things. q: metres from its middle; K: half its width and depth, how round its corners are, its height (below nothing: a shadow in the sun, corners being the softness of its edge). lift: how far it is off the ground
+export const PAD_V = HEAD + 'uniform mat4 VP; layout(location=0) in vec3 aP; layout(location=1) in vec2 aQ; layout(location=2) in vec4 aK; layout(location=3) in float aH; out highp vec2 q; flat out vec4 K; flat out float lift; void main(){ q = aQ; K = aK; lift = aH; gl_Position = VP * vec4( aP, 1. ); }';
+export const PAD_F = HALF + `in highp vec2 q; flat in vec4 K; flat in float lift; out vec4 O; void main(){
+  if( K.w < 0. ){ float r = length( q / K.xy ), w = K.z / min( K.x, K.y ); O = vec4( 0., 0., 0., .42 * ( 1. - smoothstep( 1. - w, 1. + w, r ) ) ); return; }
+  vec2 e = abs( q ) - K.xy + K.z; float d = max( length( max( e, 0. ) ) + min( max( e.x, e.y ), 0. ) - K.z, 0. ), R = .5 * ( K.x + K.y ), H = K.w, reach = clamp( 1.5 * H + lift, .04, .35 );
+  float near = asin( R / ( R + d ) ) * .3183 * ( 1. - d / sqrt( d * d + H * H ) ), h = lift + .5 * H, D = sqrt( dot( q, q ) + h * h ), off = min( R * R * h / ( D * D * D ), .8 );
+  float hid = mix( near, off, smoothstep( .1, 1., lift / R ) ) * ( 1. - smoothstep( .6, 1., d / reach ) ); O = vec4( 0., 0., 0., 1. - sqrt( 1. - .85 * hid ) ); }`;
 export const LINE_V = HEAD + 'uniform mat4 VP; uniform vec3 uAt; layout(location=0) in vec3 aP; out vec3 vP; void main(){ vP = aP + uAt; gl_Position = VP * vec4( vP, 1. ); }';
 export const LINE_F = HALF + CUT + 'uniform vec4 uC; in highp vec3 vP; out vec4 O; void main(){ CLIP O = uC; }';
