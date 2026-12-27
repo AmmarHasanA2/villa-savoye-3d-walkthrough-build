@@ -350,7 +350,7 @@ function build(plan, wallBoxes, dry, cells = false) {
   if (dry) return null;
 
   stitch(Object.keys(parts).sort().map((k) => parts[k])); colour(parts, paint(plan));
-  const home = furnish((mat, role, group) => (parts[`${mat}|${role}|${group}`] ??= new Mesher()), col, plan); lines['1F'].things = home.outlines;
+  const home = furnish((mat, role, group) => (parts[`${mat}|${role}${group ? `|${group}` : ''}`] ??= new Mesher()), col, plan); for (const [l, z] of [['GF', Z.GF], ['1F', Z.F1], ['RF', Z.RF]]) lines[l].things = home.outlines.filter((o) => Math.abs(o.z - z) < 1.2).map((o) => o.c);
   const names = Object.keys(parts).sort(), geometries = Object.fromEntries(names.map((k) => [k, parts[k].geometry()]));
   return {
     geometries, instances: inst, collider: col.geometry(), caps: cap.geometry(), lines, passages, things: home.things,

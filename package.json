@@ -13,7 +13,7 @@
     "verify:motion": "for p in climb fuzz routes tour; do node scripts/verify-motion.mjs $p > .m-$p.log & done; wait; cat .m-*.log; ! grep -q FAIL .m-*.log; r=$?; rm -f .m-*.log; exit $r",
     "verify:materials": "node scripts/verify-surfaces.mjs",
     "verify:shaders": "node scripts/verify-shaders.mjs",
-    "verify:app": "for p in touch go modes desk layout home day pace; do node scripts/verify-app.mjs $p > .a-$p.log & done; wait; cat .a-*.log; ! grep -q FAIL .a-*.log; r=$?; rm -f .a-*.log; exit $r"
+    "verify:app": "for p in touch go modes desk layout home rooms wet day pace; do node scripts/verify-app.mjs $p > .a-$p.log & done; wait; cat .a-*.log; ! grep -q FAIL .a-*.log; r=$?; rm -f .a-*.log; exit $r"
   },
   "dependencies": {
     "three": "^0.188.0",

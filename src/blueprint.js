@@ -30,7 +30,7 @@ export function readPlan(bp) {
     arc: GF.enclosed_core.north_curved_glazing, eastWall: GF.enclosed_core.east_return_wall, door: GF.enclosed_core.main_entry_door, garageDoor: GF.enclosed_core.garage_vehicle_door,
     doorways: { GF: GF.doorways, '1F': F1.doorways }, galleryWall: F1.gallery_terrace_wall, ribbons: F1.facade.ribbon_windows, slide: F1.facade.terrace_sliding_glass,
     basin: GF.purification_basin, bath: F1.bath_fixtures, framed: wall('framed_sky_aperture'), windbreak: wall('curved_windbreak'), parapet: RF.parapet_height_m,
-    lamps: [GF, F1].flatMap((l) => ['always_on', 'evening'].flatMap((k) => l.ceiling_lights[k].map(([x, y]) => ({ x, y, z: l.elevation_m + l.ceiling_height_m, d: l.ceiling_lights.globe_diameter_m, always: k === 'always_on', ch: k === 'always_on' ? 'always' : l.id === '1F' ? (x < 6 ? 'kitchen' : x > 17 && y > 9.5 ? 'bed' : x > 17 && y > 4.75 ? 'bath' : 'evening') : 'evening' })))),
+    lamps: [GF, F1].flatMap((l) => ['always_on', 'evening'].flatMap((k) => l.ceiling_lights[k].map(([x, y]) => ({ x, y, z: l.elevation_m + l.ceiling_height_m, d: l.ceiling_lights.globe_diameter_m, always: k === 'always_on', ch: k === 'always_on' ? 'always' : l.id === '1F' ? (x < 6 ? 'kitchen' : x > 17 ? (y > 9.5 ? 'bed' : y > 4.75 ? 'bath' : 'study') : y < 3.4 ? (x < 10.75 ? 'son' : 'guest') : 'evening') : 'evening' })))),
     site: bp.site_context, player: bp.player, stops: bp.guided_promenade_stops,
   };
 }

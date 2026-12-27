@@ -1,10 +1,12 @@
-// Two faults that pictures from one computer can hide.  node scripts/verify-mesh.mjs [seams|engines]
+// Three faults that pictures from one computer can hide.  node scripts/verify-mesh.mjs [seams|engines|patches]
 //   seams    a corner touching the middle of a neighbour's edge lets single pixels of sky through
 //   engines  sin and cos may differ in the last binary digit between browsers; the vertex list must not, or the baked light would not fit
+//   patches  a corner shared by two patches of the light map drags a triangle across the picture, and a dark line over some wall
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { readPlan } from '../src/blueprint.js';
 import { buildModel } from '../src/geometry.js';
+import { merge, unwrap } from './atlas.mjs';
 const PART = process.argv[2] ?? 'all', on = (p) => PART === 'all' || PART === p, plan = () => readPlan(JSON.parse(readFileSync(new URL('../villa_savoye_blueprint.json', import.meta.url)))); let fails = 0;
 const check = (ok, m) => { if (!ok) fails++; console.log(`  ${ok ? 'pass' : 'FAIL'}  ${m}`); };
 
@@ -32,5 +34,9 @@ if (on('engines')) {
   const print = () => { const h = createHash('sha1'); let n = 0; for (const [k, g] of Object.entries(buildModel(plan(), { cells: 'joints' }).geometries)) { n += g.attributes.position.count; h.update(`${k}${g.attributes.position.count},${Array.from(g.index.array).join()}`); } return `${n} ${h.digest('hex')}`; }, ref = print(), f = {}, b = new Float64Array(1), u = new BigInt64Array(b.buffer); let k = 7, same = 0;
   for (const n of ['sin', 'cos', 'tan', 'acos', 'asin', 'atan', 'atan2', 'hypot']) { f[n] = Math[n]; Math[n] = (...a) => { const v = f[n](...a); if (!v || !isFinite(v) || Math.abs(v) === 1) return v; b[0] = v; k = (k * 48271) % 2147483647; u[0] += BigInt((k % 3) - 1); return b[0]; }; }
   for (let r = 0; r < 4; r++) if (print() === ref) same++; Object.assign(Math, f); check(same === 4, `${same} of 4 simulated browsers build the same ${ref.split(' ')[0]} vertices in the same order`);
+}
+if (on('patches')) { // light map: a corner has one place in it, so it may belong to one patch only, and no triangle may reach out of its own
+  const m = merge(buildModel(plan(), { cells: 'joints' })), a = unwrap(m, 2048, 2048, 0.06), of = new Map(); let twice = 0, out = 0; a.charts.forEach((c, id) => { for (const v of c.vs) { if (of.has(v)) twice++; of.set(v, id); } for (const t of c.list) if (t.some((v) => { const x = a.uv[2 * v] - c.x, y = a.uv[2 * v + 1] - c.y; return x < 0 || y < 0 || x > c.bw || y > c.bh; })) out++; });
+  check(!twice && !out, `${a.charts.length} patches of the light map: ${twice} corners in two of them, ${out} triangles that leave their own`);
 }
 console.log(fails ? `${fails} FAILED` : 'ALL PASS'); process.exit(fails ? 1 : 0);

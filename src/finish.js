@@ -21,6 +21,8 @@ add('walnut', 'veneer', [1.2, 0.6], 0x70472b, 0.42, 0, 0.5); add('beech', 'venee
 add('iron', 'plain', 1, 0x2b2b2c, 0.55, 0.3, 0.4); add('enamel', 'plain', 1, 0xe9e7df, 0.16, 0); add('black', 'plain', 1, 0x17181a, 0.2, 0, 0.35); add('blueglaze', 'plain', 1, 0x2e5077, 0.18, 0, 0.45); add('terracotta', 'stucco', 0.5, 0xb06a49, 1, MATT, 0.6); add('brick', 'brick', [0.92, 0.9], null, 1, MATT, 0.6); add('soot', 'stucco', 1, 0x1a1716, 1, MATT, 0.3); add('bottle', 'plain', 1, 0x1c3226, 0.1, 0, 0.4); add('tile', 'ceramic', 1.2, null, 0.9, 0);
 // what lies about
 add('red', 'weave', 0.16, 0x7e2c25, 0.9, MATT, 0.45); add('green', 'plain', 1, 0x4c6a35, 0.55, 0, 0.5); add('bread', 'stucco', 0.4, 0xb17a42, 1, MATT, 0.6); add('orange', 'plain', 1, 0xd8832c, 0.5, 0, 0.6); add('ember', 'plain', 1, 0x2a1a14, 1, MATT, 0.3); add('bark', 'veneer', [0.3, 0.12], 0x5b4433, 1, MATT, 0.45);
+// car, tyres, standing water
+add('amande', 'plain', 1, 0x71806f, 0.13, 0, 0.55); add('rubber', 'plain', 1, 0x1d1d1d, 0.78, 0, 0.35); add('water', 'plain', 1, 0x3d4f56, 0.05, 0, 0.55); add('damp', 'terrazzo', 1, 0x8f8c85, 0.12, 0, 0.6);
 
 // for the renderer: one row of numbers per finish. kind: repeats per metre along u and v, pattern + lightness in the clay model, metal
 export const TINT = F.flatMap((f) => f.tint), KIND = F.flatMap((f) => [1 / f.tile[0], 1 / f.tile[1], f.layer + 0.9 * f.tone, f.metal]), FIRST = LAYERS.map((_, k) => F.find((f) => f.layer === k)?.tile ?? [1, 1]);

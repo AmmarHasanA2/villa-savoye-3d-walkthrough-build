@@ -35,7 +35,7 @@ export function unwrap(m, W, H, metres) {
       for (const v of seen) { const g = find(v); (groups.get(g) ?? groups.set(g, []).get(g)).push(v); } for (const vs of groups.values()) { const c = [0, 1, 2].map((k) => vs.reduce((s, v) => s + P(v)[k], 0) / vs.length); points.push({ vs, c, r: Math.max(...vs.map((v) => Math.hypot(...P(v).map((q, k) => q - c[k])))) + 0.012 }); } continue;
     }
     // faces that share an edge with the same normals at both ends belong to one patch
-    const edge = new Map(); tris.forEach((t, k) => { up.set(k, k); const nm = t.map((v) => name(v, true)); for (const [a, b] of [[0, 1], [1, 2], [2, 0]]) { const e = nm[a] < nm[b] ? nm[a] + nm[b] : nm[b] + nm[a]; edge.has(e) ? join(k, edge.get(e)) : edge.set(e, k); } });
+    const edge = new Map(); tris.forEach((t, k) => { up.set(k, k); const nm = t.map((v) => name(v, true)); for (const [a, b] of [[0, 1], [1, 2], [2, 0]]) { const e = nm[a] < nm[b] ? nm[a] + nm[b] : nm[b] + nm[a]; edge.has(e) ? join(k, edge.get(e)) : edge.set(e, k); } }); const by = new Map(); tris.forEach((t, k) => { for (const v of t) by.has(v) ? join(k, by.get(v)) : by.set(v, k); }); // and so do faces that share a corner: it can lie in one place only
     const groups = new Map(); tris.forEach((t, k) => { const g = find(k); (groups.get(g) ?? groups.set(g, []).get(g)).push(t); });
     for (const list of groups.values()) {
       const vs = [...new Set(list.flat())], n0 = N(vs[0]), flat = vs.every((v) => N(v).every((c, k) => Math.abs(c - n0[k]) < 0.004)), size = metres * (COARSE[r.key] ?? (r.role === 'furn' ? 0.7 : r.role === 'finish' && FINE.some((b) => vs.every((v) => { const p = P(v); return p[0] > b[0] && p[0] < b[1] && -p[2] > b[2] && -p[2] < b[3] && p[1] > 3 && p[1] < 6; })) ? 0.55 : 1)); let f;
