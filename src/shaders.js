@@ -69,6 +69,9 @@ vec3 look( vec3 v, float l ){ vec3 p = textureLod( uSeen, v, l ).rgb; p *= p; re
 void main(){ vec3 n = normalize( F == 0 ? vec3( 1., -q.y, -q.x ) : F == 1 ? vec3( -1., -q.y, q.x ) : F == 2 ? vec3( q.x, 1., q.y ) : F == 3 ? vec3( q.x, -1., -q.y ) : F == 4 ? vec3( q.x, -q.y, 1. ) : vec3( -q.x, -q.y, -1. ) ), c = vec3( 0. ); if( uStep == 0 ){ O = vec4( sqrt( env( n ) * .25 ), 1. ); return; } if( uR == 0. ){ O = vec4( sqrt( look( n, 0. ) * .25 ), 1. ); return; }
   vec3 t = normalize( cross( abs( n.y ) > .9 ? vec3( 1., 0., 0. ) : vec3( 0., 1., 0. ), n ) ), b = cross( n, t ); float a = uR * uR, a2 = a * a, w = 0., whole = 6. * uSide * uSide / 12.566; for( int k = 0; k < 16; k++ ){ float u = ( float( k ) + .5 ) / 16., f = float( k ) * 2.39996, z = sqrt( ( 1. - u ) / ( 1. + ( a2 - 1. ) * u ) ), s = sqrt( 1. - z * z ), e = z * z * ( a2 - 1. ) + 1.; vec3 h = t * s * cos( f ) + b * s * sin( f ) + n * z, l = 2. * dot( n, h ) * h - n; float g = dot( n, l ); if( g > 0. ){ c += look( l, max( 0., .5 * log2( whole * 12.566 * e * e / ( 16. * a2 ) ) + .6 ) ) * g; w += g; } } O = vec4( sqrt( c / max( w, 1e-3 ) * .25 ), 1. ); }`;
 
+// from what one room mirrors to what the next one mirrors: a mixed picture of both, for level l of its smaller copies
+export const FADE = HEAD + 'uniform samplerCube uSeen, uNext; uniform float uL; uniform vec2 uK; uniform int F; in vec2 q; out vec4 O; void main(){ vec3 n = F == 0 ? vec3( 1., -q.y, -q.x ) : F == 1 ? vec3( -1., -q.y, q.x ) : F == 2 ? vec3( q.x, 1., q.y ) : F == 3 ? vec3( q.x, -1., -q.y ) : F == 4 ? vec3( q.x, -q.y, 1. ) : vec3( -q.x, -q.y, -1. ), a = textureLod( uSeen, n, uL ).rgb, b = textureLod( uNext, n, uL ).rgb; O = vec4( sqrt( a * a * uK.x + b * b * uK.y ), 1. ); }';
+
 // nearest and farthest depth in each 8 x 8 patch of the shadow picture, then widened by two patches on every side
 // What lies in each patch of the shadow picture (PATCH texels wide) and uReach patches round it, just further than any half-shadow extends.
 // red: the nearest thing that has an edge there (1: one unbroken surface, so no shadow can begin or end); green: the farthest thing.
@@ -100,8 +103,13 @@ export const FILM_V = HEAD + 'uniform mat3 uM; out vec2 q; out vec3 vH; void mai
 // The grain lies dot on dot and stays: spread over the dots by any other measure it is sharp here and soft there, which shows as stripes, and a new one for every picture flickers
 export const FILM = HALF + `uniform highp sampler2D uH; uniform sampler2D uG; uniform vec4 uF; in highp vec2 q; in highp vec3 vH; out vec4 O;
 void main(){ float g = texture( uG, gl_FragCoord.xy * ( 1. / 256. ) ).r, r = dot( q, q ) * .5, v = 1. / ( 1. + uF.x * r * r ); O = vec4( texture( uH, vH.xy / vH.z * .5 + .5 ).rgb * uF.y + vec3( 1., .93, .86 ) * ( uF.w + ( g - .3 ) * uF.z * .16 ), v * ( 1. - g * uF.z ) ); }`;
-// the finer picture made while standing still, turned to where the eye looks now and laid over the first pictures of the next walk, thinner each time
-export const STAY = HEAD + 'uniform sampler2D T, U; uniform float uT, uA; in vec2 q; in vec3 vH; out vec4 O; void main(){ vec2 p = vH.xy / vH.z * .5 + .5; vec4 c = texture( T, p ); O = vec4( mix( texture( U, p ).rgb, c.rgb / max( c.a, 1. ), uT ), all( lessThan( abs( p - .5 ), vec2( .5 ) ) ) ? uA : 0. ); }';
+// Standing still makes a finer picture. What it is finer by - the mean less the plain picture of the same moment (R) - is added to every picture that comes after it (L), wherever that one
+// still shows the same: so leaves that move in the wind do not take the fineness from the whole room. When the eye turns the difference is turned with it and gets thinner; then a dot
+// may lie between the dots of R, so it counts as the same if it lies between the colours round there (uNear). While the eye rests, the dots to both sides have to be the same as well: something that
+// passes has the colour of what is behind it here and there by chance
+export const STAY = HEAD + `uniform sampler2D T, U, R, L; uniform float uT, uA, uNear; in vec2 q; in vec3 vH; out vec4 O; void main(){ vec2 p = vH.xy / vH.z * .5 + .5; vec3 l = texelFetch( L, ivec2( gl_FragCoord.xy ), 0 ).rgb; O = vec4( l, 1. ); if( any( greaterThan( abs( p - .5 ), vec2( .5 ) ) ) ) return;
+  vec3 r = texture( R, p ).rgb, lo = r, hi = r; if( uNear > 0. ){ vec2 d = 1. / vec2( textureSize( R, 0 ) ); for( int k = 0; k < 4; k++ ){ vec3 c = texture( R, p + d * vec2( float( k & 1 ) * 2. - 1., float( k >> 1 ) * 2. - 1. ) ).rgb; lo = min( lo, c ); hi = max( hi, c ); } }
+  vec3 m = max( lo - l, l - hi ); if( uNear == 0. ){ vec2 d = vec2( 1., .5 ) / vec2( textureSize( R, 0 ) ), a = p + d, b = p - d; vec3 u = abs( texture( R, a ).rgb - texture( L, a ).rgb ), v = abs( texture( R, b ).rgb - texture( L, b ).rgb ); m = max( m, max( u, v ) ); } float w = uA * clamp( 1.25 - 12. * max( m.r, max( m.g, m.b ) ), 0., 1. ), g = fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( .06711056, .00583715 ) ) ) ); vec4 c = texture( T, p ); O.rgb = l + ( mix( texture( U, p ).rgb, c.rgb / max( c.a, 1. ), uT ) - r + ( g - .5 ) / 255. ) * w; }`;
 export const ADD = HEAD + 'uniform sampler2D T; in vec2 q; out vec4 O; void main(){ O = vec4( texelFetch( T, ivec2( gl_FragCoord.xy ), 0 ).rgb, 1. ); }';
 // uT: how far the mean has taken the place of the last picture of the walk (U)
 export const MEAN = HEAD + 'uniform highp sampler2D T; uniform sampler2D U; uniform float uT; in vec2 q; out vec4 O; void main(){ vec4 c = texelFetch( T, ivec2( gl_FragCoord.xy ), 0 ); if( uT < 1. ) c = vec4( mix( texelFetch( U, ivec2( gl_FragCoord.xy ), 0 ).rgb, c.rgb / max( c.a, 1. ), uT ), 1. ); float g = fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( .06711056, .00583715 ) ) ) ); O = vec4( c.rgb / c.a + ( g - .5 ) / 255., 1. ); }';
@@ -117,19 +125,23 @@ vec4 behind( vec4 q, vec3 p, vec2 n, mat4 VP, vec3 eye ){ if( dot( n, uPush.xz )
 export const DEPTH_V = HEAD + MOVE + 'invariant gl_Position; uniform mat4 VP; layout(location=0) in vec3 aP; out vec3 vP;\n#ifdef SWAY\nuniform vec3 uEye; layout(location=1) in vec4 aN;\n#endif\nvoid main(){ vec3 p = PLACE; vP = p; gl_Position = VP * vec4( p, 1. );\n#ifdef SWAY\ngl_Position = behind( gl_Position, p, aN.xz, VP, uEye );\n#endif\n}';
 export const DEPTH_F = HALF + CUT + 'in highp vec3 vP;\n#if defined( RUIN ) && defined( SWAY )\nuniform sampler2D uW; uniform highp vec2 uTear; void main(){ ' + TORN + ' }\n#else\nvoid main(){ CLIP }\n#endif\n';
 // High grass. All is worked out per corner: where the wind bends it to, how much sky and sun there is at that place. A blade is never drawn thinner than about a dot, or it would flicker
-export const BLADE_V = HEAD + ACES + 'uniform mat4 VP, uSM, uSH[3]; uniform vec3 uEye, uSunC, uSunD, uHaze; uniform vec4 uWind; uniform vec2 uFog; uniform float uDot; uniform mediump sampler2DShadow uSh; layout(location=0) in vec3 aP; layout(location=1) in vec4 aS; layout(location=2) in vec4 aI; layout(location=3) in float aR; out mediump vec3 vC; void main(){ float c = cos( aR ), s = sin( aR ), t = aS.z, ph = dot( aI.xz, vec2( .7, .9 ) ) + aR; mat2 r = mat2( c, s, -s, c ); vec3 p = aP * aI.w; p.xz = r * p.xz + uWind.zw * ( uWind.y * t * t * aI.w * ( .3 + .16 * sin( uWind.x * 2.1 + ph ) + .07 * sin( uWind.x * 5.3 + ph * 2.7 ) ) ); p += aI.xyz; float far = distance( p, uEye ); p.xz += r * aS.xy * max( .0055, far * uDot * .5 ); vec3 q = ( uSM * vec4( aI.xyz + vec3( 0., .1 + .5 * aI.w, 0. ), 1. ) ).xyz; float lit = q.x < 0. || q.x > 1. || q.y < 0. || q.y > 1. ? 1. : textureLod( uSh, q - vec3( 0., 0., .002 ), 0. ), f = max( dot( normalize( p - uEye ), uSunD ), 0. ); vec4 n = vec4( 0., 1., 0., 1. ); vec3 air = max( vec3( dot( n, uSH[0] * n ), dot( n, uSH[1] * n ), dot( n, uSH[2] * n ) ), 0. ), col = mix( vec3( .13, .16, .05 ), vec3( .4, .31, .14 ), aS.w ) * ( .35 + .65 * t ); vec3 l = col * .31831 * ( air + uSunC * lit * ( .45 + 1.6 * f * f * f ) ); vC = tone( mix( l, uHaze, clamp( ( far - uFog.x ) / ( uFog.y - uFog.x ), 0., 1. ) ) ); gl_Position = VP * vec4( p, 1. ); }';
+export const BLADE_V = HEAD + ACES + 'uniform mat4 VP, uSM, uSH[3]; uniform vec3 uEye, uSunC, uSunD, uHaze; uniform vec4 uWind; uniform vec2 uFog; uniform float uDot; uniform mediump sampler2DShadow uSh, uShB; uniform mat4 uBack; uniform int uNew; layout(location=0) in vec3 aP; layout(location=1) in vec4 aS; layout(location=2) in vec4 aI; layout(location=3) in float aR; out mediump vec3 vC; void main(){ float c = cos( aR ), s = sin( aR ), t = aS.z, ph = dot( aI.xz, vec2( .7, .9 ) ) + aR; mat2 r = mat2( c, s, -s, c ); vec3 p = aP * aI.w; p.xz = r * p.xz + uWind.zw * ( uWind.y * t * t * aI.w * ( .3 + .16 * sin( uWind.x * 2.1 + ph ) + .07 * sin( uWind.x * 5.3 + ph * 2.7 ) ) ); p += aI.xyz; float far = distance( p, uEye ); p.xz += r * aS.xy * max( .0055, far * uDot * .5 ); vec3 q = ( uSM * vec4( aI.xyz + vec3( 0., .1 + .5 * aI.w, 0. ), 1. ) ).xyz; float lit = q.x < 0. || q.x > 1. || q.y < 0. || q.y > 1. ? 1. : textureLod( uSh, q - vec3( 0., 0., .002 ), 0. ); if( uNew < 12 ){ vec3 b = ( uBack * vec4( q, 1. ) ).xyz; lit = mix( textureLod( uShB, b - vec3( 0., 0., .002 ), 0. ), lit, float( uNew ) / 12. ); } float f = max( dot( normalize( p - uEye ), uSunD ), 0. ); vec4 n = vec4( 0., 1., 0., 1. ); vec3 air = max( vec3( dot( n, uSH[0] * n ), dot( n, uSH[1] * n ), dot( n, uSH[2] * n ) ), 0. ), col = mix( vec3( .13, .16, .05 ), vec3( .4, .31, .14 ), aS.w ) * ( .35 + .65 * t ); vec3 l = col * .31831 * ( air + uSunC * lit * ( .45 + 1.6 * f * f * f ) ); vC = tone( mix( l, uHaze, clamp( ( far - uFog.x ) / ( uFog.y - uFog.x ), 0., 1. ) ) ); gl_Position = VP * vec4( p, 1. ); }';
 export const BLADE_F = HALF + 'in vec3 vC; out vec4 O; void main(){ O = vec4( vC, 1. ); }';
 // Only distances, for what the sun sees: the scrub round the empty house. A tree that stands in front of the picture is pressed flat against its near side
 export const LEAFY_V = HEAD + 'uniform mat4 VP; layout(location=0) in vec3 aP; layout(location=2) in vec2 aT; layout(location=3) in vec4 aI; layout(location=4) in float aR; out mediump vec2 vT; void main(){ float c = cos( aR ), s = sin( aR ); vT = aT; gl_Position = VP * vec4( mat3( c, 0., -s, 0., 1., 0., s, 0., c ) * aP * aI.w + aI.xyz, 1. ); gl_Position.z = max( gl_Position.z, -.999 ); }';
 export const LEAFY_F = HALF + 'uniform sampler2D uLeaf; in vec2 vT; void main(){ if( texture( uLeaf, vT ).a < .5 ) discard; }';
+// The light changes: two light pictures, the one before (b) and the new one (a), mixed as light is, before the root. uWas: share of the one before, in units of the new one; share of the new one
+const MELT = 'vec3 melt( vec3 a, vec3 b ){ return sqrt( a * a * uWas.y + b * b * uWas.x ); }';
 // Per corner: everything that changes evenly across a face, so that no pixel has to work it out. aM: surface, thin part, direction
 // of the pattern on the face (256 steps), mirrored or not. vK: pattern layer, metal (-1: too rough to mirror anything), thin, tone.
-export const HOUSE_V = HEAD + MOVE + `invariant gl_Position; uniform mat4 VP, uSM, uSH[3]; uniform vec3 uEye, uGlow[${LAMPS}], uGlass; uniform vec4 uTint[${N}], uKind[${N}], uShade; uniform vec2 uFog; uniform mediump float uLK; uniform mediump vec3 uFire; uniform mediump sampler2D uLight, uOpenS;
+export const HOUSE_V = HEAD + MOVE + `invariant gl_Position; uniform mat4 VP, uSM, uSH[3]; uniform vec3 uEye, uGlow[${LAMPS}], uGlass; uniform vec4 uTint[${N}], uKind[${N}], uShade; uniform vec2 uFog; uniform mediump float uLK; uniform mediump vec3 uFire; uniform mediump sampler2D uLight, uLightB, uOpenS; uniform mediump vec2 uWas;
+${MELT}
 #ifdef MOVE
 // Something that has been carried off gets the light that is written down for the face under it (uUnder) on its upper side, and that of the face over it (uOver) on its lower side. xy: the face before, zw: the face now;
 // uOwn: share of its own light, how far it has gone over to the face now under it, over it. Nothing there: the open sky above, and what the ground throws back below
-uniform vec4 uUnder, uOver; uniform vec3 uOwn;
-vec4 stored( vec2 s, vec4 none ){ if( s.x < 0. ) return none; vec3 l = textureLod( uLight, s, 0. ).rgb, w = textureLod( uOpenS, s, 0. ).rgb; return vec4( sqrt( l * l + uFire * ( w.b * w.b / uLK ) ), w.r ); }
+// uOwn.w: the shadow picture knows a thing that turns where it was a moment ago. So that it is not shaded by itself, it looks from a little nearer to the sun
+uniform vec4 uUnder, uOver, uOwn;
+vec4 stored( vec2 s, vec4 none ){ if( s.x < 0. ) return none; vec3 l = textureLod( uLight, s, 0. ).rgb; if( uWas.x > 0. ) l = melt( l, textureLod( uLightB, s, 0. ).rgb ); vec3 w = textureLod( uOpenS, s, 0. ).rgb; return vec4( sqrt( l * l + uFire * ( w.b * w.b / uLK ) ), w.r ); }
 #endif
 layout(location=0) in vec3 aP; layout(location=1) in vec4 aN; layout(location=2) in uvec4 aM; layout(location=3) in vec2 aL; layout(location=4) in vec2 aT;
 out vec3 vE; centroid out vec3 vS; out vec2 vT, vG; centroid out vec2 vL; centroid out mediump vec3 vN; out mediump vec3 vA, vB; centroid out mediump vec4 vI, vAir; flat out mediump vec4 vTint, vK; // centroid: at an edge, worked out inside the face and not at the middle of the dot, which may lie beside it. On a narrow fold the light there would be far too much or too little: stray dots
@@ -157,12 +169,16 @@ void main(){ vec3 n = TURN aN.xyz, p = PLACE, o = n, r = p; // o, r: as it hangs
   vec4 q = vec4( n, 1. ); vAir = vec4( max( vec3( dot( q, uSH[0] * q ), dot( q, uSH[1] * q ), dot( q, uSH[2] * q ) ), 0. ), clamp( ( length( vE ) - uFog.x ) / ( uFog.y - uFog.x ), 0., 1. ) );
   vTint = uTint[m]; vK = vec4( floor( kind.z ), kind.w, 0., fract( kind.z ) / .9 );
   if( m == ${GLOW[0]} || m == ${GLOW[1]} ){ int k = int( place.x + .5 ); vAir.rgb = uGlow[k] * place.y + ( m == ${GLOW[0]} ? uGlass : vec3( .01 ) ); vK.x = 99.; } // lamps and embers: place.x is the switch they belong to, place.y how bright they are
-  vI = vec4( 0. ); if( aM.y > 0u ){ vec2 s = vec2( textureSize( uLight, 0 ) ); vec3 l = texelFetch( uLight, ivec2( aL * s ), 0 ).rgb, w = texelFetch( uOpenS, ivec2( aL * s ), 0 ).rgb; vI = vec4( sqrt( l * l + uFire * ( w.b * w.b / uLK ) ), w.r ); vK.z = 1.; }
+  vI = vec4( 0. ); if( aM.y > 0u ){ vec2 s = vec2( textureSize( uLight, 0 ) ); vec3 l = texelFetch( uLight, ivec2( aL * s ), 0 ).rgb, w = texelFetch( uOpenS, ivec2( aL * s ), 0 ).rgb; if( uWas.x > 0. ) l = melt( l, texelFetch( uLightB, ivec2( aL * s ), 0 ).rgb ); vI = vec4( sqrt( l * l + uFire * ( w.b * w.b / uLK ) ), w.r ); vK.z = 1.; }
 #ifdef MOVE
   if( uOwn.x < 1. ){ vec4 own = vK.z > 0. ? vI : stored( aL, vec4( 0. ) ), sky = vec4( sqrt( .12 * vAir.rgb / uLK ), 1. ), up = mix( stored( uUnder.xy, sky ), stored( uUnder.zw, sky ), uOwn.y ), ground = vec4( up.rgb * .6 + sky.rgb * up.a * .5, 0. ), down = mix( stored( uOver.xy, ground ), stored( uOver.zw, ground ), uOwn.z ); vI = mix( mix( down, up, n.y * .5 + .5 ), own, uOwn.x ); vK.z = 1.; }
 #endif
   // place in the shadow picture, and how much its depth changes per metre along this face
-  vS = ( uSM * vec4( r + o * .02, 1. ) ).xyz; vS.z -= uShade.w; vec3 k = mat3( uSM ) * o; vG = k.xy / ( uShade.xy * min( k.z * uShade.z, -.08 ) * -uShade.z ); }`;
+  vS = ( uSM * vec4( r + o * .02, 1. ) ).xyz; vS.z -= uShade.w;
+#ifdef MOVE
+  vS.z -= uOwn.w;
+#endif
+  vec3 k = mat3( uSM ) * o; vG = k.xy / ( uShade.xy * min( k.z * uShade.z, -.08 ) * -uShade.z ); }`;
 export const HOUSE_F = HALF + `precision highp sampler2DShadow;
 #ifdef CUT
 uniform highp float uCut; in highp float vY;
@@ -171,8 +187,9 @@ uniform highp float uCut; in highp float vY;
 #define CLIP
 #endif
 ` + ACES + `
-uniform vec3 uSunC, uSunD, uSky, uHaze, uLean, uFire; uniform vec4 uFlat; uniform highp float uSoft; uniform float uLK, uOpen, uClay, uPhase; uniform int uTaps; uniform float uShare; uniform highp usampler2D uRange; uniform highp vec4 uShade; uniform highp vec4 uSlip; uniform highp mat4 uBack; uniform highp sampler2DShadow uShB; uniform int uNew;
-uniform sampler2D uLight, uOpenS; uniform sampler2DArray uA, uN; uniform sampler2DShadow uSh; uniform samplerCube uEnv, uRoom; uniform float uRoomA;
+uniform vec3 uSunC, uSunD, uSky, uHaze, uLean, uFire; uniform vec4 uFlat; uniform highp float uSoft; uniform float uLK, uOpen, uClay, uPhase; uniform int uTaps; uniform float uShare; uniform highp usampler2D uRange, uRangeB; uniform highp vec4 uShade; uniform highp vec4 uSlip; uniform highp mat4 uBack; uniform highp sampler2DShadow uShB; uniform int uNew;
+uniform sampler2D uLight, uLightB, uOpenS; uniform vec2 uWas; uniform sampler2DArray uA, uN; uniform sampler2DShadow uSh; uniform samplerCube uEnv, uRoom; uniform float uRoomA;
+${MELT}
 in highp vec3 vE; centroid in highp vec3 vS; in highp vec2 vT, vG; centroid in highp vec2 vL; centroid in vec3 vN; in vec3 vA, vB; centroid in vec4 vI, vAir; flat in vec4 vTint, vK; out vec4 O;
 #ifdef RUIN
 in highp vec3 vP; uniform sampler2D uW; uniform highp vec2 uFloor, uTear;
@@ -184,14 +201,17 @@ in highp vec3 vP; uniform sampler2D uW; uniform highp vec2 uFloor, uTear;
 // of the surface, so it never shades itself. uSlip: the sun has moved on a little since the shadow picture was taken. Then the edge has moved too, by as much as
 // the thing that casts it is far off: looking that much to the side keeps every shadow gliding instead of jumping from one shadow picture to the next.
 // The dots of a new shadow picture fall elsewhere, so small shadows come out a little different in it. Therefore the looks go over to it one after the other: uNew of them
-// use the new picture, the rest still the one before (uShB, reached by uBack).
+// use the new picture, the rest still the one before (uShB, reached by uBack). Both are asked whether an edge can be near (uRange, uRangeB): with the new one alone, a place that an
+// open door had kept dark and that now lies far from any edge was lit from one picture to the next, in squares, while everything round it was still changing slowly.
 float sun( float turned ){ highp vec3 s = vS; if( max( abs( s.x - .5 ), abs( s.y - .5 ) ) > .5 ) return 1.;
-  highp float e = ( abs( vG.x ) + abs( vG.y ) ) * .055; highp vec2 mm = vec2( texelFetch( uRange, ivec2( s.xy * vec2( textureSize( uRange, 0 ) ) ), 0 ).rg ) * ( 1. / 65535. ); if( s.z - e > mm.y ) return 0.; if( s.z + e < mm.x || mm.x > .99999 ) return texture( uSh, s );
-  float a = turned * 6.2832, v = 0., w = clamp( ( s.z - mm.x ) * uShade.z * .00465, uSoft, .055 ); vec2 d = vec2( cos( a ), sin( a ) ) * w; highp vec2 g = clamp( uSlip.xy * ( s.z - mm.x ), -.05, .05 ); const mat2 turn = mat2( -.73737, .67549, -.67549, -.73737 ); // spread evenly over the disc: each turned 137.5 degrees from the last
-  if( uNew < 12 ){ highp vec3 b = ( uBack * vec4( s, 1. ) ).xyz; highp vec2 h = clamp( uSlip.zw * ( s.z - mm.x ), -.05, .05 );
-    for( int i = 0; i < 12; i++ ){ highp vec2 o = d * sqrt( ( float( i ) + .5 ) * ( 1. / 12. ) ); d = turn * d; if( ( i * 5 ) % 12 < uNew ){ o += g; v += texture( uSh, vec3( s.xy + o * uShade.xy, s.z + dot( o, vG ) ) ); } else { o += h; v += texture( uShB, vec3( b.xy + o * uShade.xy, b.z + dot( o, vG ) ) ); } }
+  highp float e = ( abs( vG.x ) + abs( vG.y ) ) * .055; highp vec2 mm = vec2( texelFetch( uRange, ivec2( s.xy * vec2( textureSize( uRange, 0 ) ) ), 0 ).rg ) * ( 1. / 65535. ), mb = mm; float now = s.z - e > mm.y ? 0. : s.z + e < mm.x || mm.x > .99999 ? texture( uSh, s ) : -1., was = now; highp vec3 b = s;
+  if( uNew < 12 ){ b = ( uBack * vec4( s, 1. ) ).xyz; mb = vec2( texelFetch( uRangeB, ivec2( clamp( b.xy, 0., .9999 ) * vec2( textureSize( uRangeB, 0 ) ) ), 0 ).rg ) * ( 1. / 65535. ); was = b.z - e > mb.y ? 0. : b.z + e < mb.x || mb.x > .99999 ? texture( uShB, b ) : -1.; }
+  if( min( now, was ) >= 0. ) return uNew < 12 ? mix( was, now, float( uNew ) * ( 1. / 12. ) ) : now;
+  float a = turned * 6.2832, v = 0., w = clamp( ( s.z - mm.x ) * uShade.z * .00465, uSoft, .055 ); vec2 d = vec2( cos( a ), sin( a ) ); highp vec2 g = clamp( uSlip.xy * ( s.z - mm.x ), -.05, .05 ); const mat2 turn = mat2( -.73737, .67549, -.67549, -.73737 ); // spread evenly over the disc: each turned 137.5 degrees from the last
+  if( uNew < 12 ){ highp vec2 h = clamp( uSlip.zw * ( b.z - mb.x ), -.05, .05 ); float x = clamp( ( b.z - mb.x ) * uShade.z * .00465, uSoft, .055 );
+    for( int i = 0; i < 12; i++ ){ highp vec2 o = d * sqrt( ( float( i ) + .5 ) * ( 1. / 12. ) ); d = turn * d; if( ( i * 5 ) % 12 < uNew ){ o = o * w + g; v += texture( uSh, vec3( s.xy + o * uShade.xy, s.z + dot( o, vG ) ) ); } else { o = o * x + h; v += texture( uShB, vec3( b.xy + o * uShade.xy, b.z + dot( o, vG ) ) ); } }
     return v * ( 1. / 12. ); }
-  for( int i = 0; i < uTaps; i++ ){ highp vec2 o = d * sqrt( ( float( i ) + .5 ) * uShare ) + g; d = turn * d; v += texture( uSh, vec3( s.xy + o * uShade.xy, s.z + dot( o, vG ) ) ); }
+  d *= w; for( int i = 0; i < uTaps; i++ ){ highp vec2 o = d * sqrt( ( float( i ) + .5 ) * uShare ) + g; d = turn * d; v += texture( uSh, vec3( s.xy + o * uShade.xy, s.z + dot( o, vG ) ) ); }
   return v * uShare; }
 void main(){ CLIP vec3 c;
 #if defined( RUIN ) && defined( SWAY )
@@ -203,7 +223,7 @@ void main(){ CLIP vec3 c;
 #endif
     O = vec4( tone( c ), 1. ); return; }
   // sunlight first, while nothing else has to be kept in mind: that halves the working memory and lets twice as many pixels run at once
-  float noise = grain( gl_FragCoord.xy ), s = 0.; vec4 l = vI; float wear = 1., fire = 0.; if( vK.z == 0. ){ vec3 o = texture( uOpenS, vL ).rgb; l = vec4( texture( uLight, vL ).rgb, o.r ); wear = o.g; fire = o.b * o.b; } float open = l.a * l.a;
+  float noise = grain( gl_FragCoord.xy ), s = 0.; vec4 l = vI; float wear = 1., fire = 0.; if( vK.z == 0. ){ vec3 o = texture( uOpenS, vL ).rgb; l = vec4( texture( uLight, vL ).rgb, o.r ); if( uWas.x > 0. ) l.rgb = melt( l.rgb, texture( uLightB, vL ).rgb ); wear = o.g; fire = o.b * o.b; } float open = l.a * l.a;
 #ifdef CUT
   bool sunny = open > .0015 || uOpen > 0. || vK.z > 0.; open = mix( open, .3 + .7 * l.a, uOpen );
 #elif defined( MOVE )
